@@ -1,0 +1,132 @@
+name: Refresh Naukri profile
+
+# Runs on GitHub's servers: headed Chrome on a virtual display (Akamai blocks
+# headless) and a saved session (Naukri emails an OTP on new-device logins).
+on:
+  schedule:
+    # UTC. 03:30, 07:30, 12:30 UTC = 09:00, 13:00, 18:00 IST
+    - cron: "30 3,7,12 * * *"
+    # Backups (~09:37/10:17, 13:37/14:17, 18:37/19:17 IST). GitHub's scheduler
+    # sometimes delays or drops runs; these only refresh if no run succeeded
+    # in the last 2 hours (see the guard job), so it stays 3 refreshes/day.
+    - cron: "7 4,8,13 * * *"
+    - cron: "47 4,8,13 * * *"
+  # Manual runs, and the external timer (cron-job.org POSTs to the dispatch API
+  # with inputs.source=timer at 09:00/13:00/18:00 IST because GitHub's
+  # scheduler is unreliable). Timer runs go through the guard like schedules.
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "manual or timer"
+        required: false
+        default: manual
+
+concurrency:
+  group: naukri-refresh
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow naukri.yml \
+                     --status success --limit 10 --json databaseId,createdAt \
+                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | .createdAt][0] // empty")
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 7200 ]; then
+              skip=true
+              echo "Last successful refresh at $last (under 2h ago); skipping."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+  refresh:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STATE_KEY: ${{ secrets.NAUKRI_STATE_KEY }}
+      CACHE_PREFIX: naukri-state-${{ vars.NAUKRI_SEED_VERSION }}-
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright + Chrome + Xvfb
+        run: |
+          pip install playwright
+          playwright install --with-deps chrome
+          sudo apt-get install -y xvfb
+
+      - name: Restore saved session (latest from cache)
+        uses: actions/cache/restore@v4
+        with:
+          path: state.enc
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
+          restore-keys: ${{ env.CACHE_PREFIX }}
+      - name: Decrypt session (cache, else seed secret)
+        env:
+          STATE_SEED: ${{ secrets.NAUKRI_STATE_SEED }}
+        run: |
+          if [ -f state.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY -in state.enc -out state.json
+            echo "Using cached session"
+          elif [ -n "$STATE_SEED" ]; then
+            echo "$STATE_SEED" | base64 -d > state.json
+            echo "Using seed session"
+          else
+            echo "No saved session"
+          fi
+
+      - name: Refresh profile (headed, virtual display)
+        env:
+          NAUKRI_EMAIL: ${{ secrets.NAUKRI_EMAIL }}
+          NAUKRI_PASSWORD: ${{ secrets.NAUKRI_PASSWORD }}
+          NAUKRI_STATE_IN: state.json
+          NAUKRI_STATE_OUT: state.json
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python update_naukri.py
+
+      - name: Encrypt refreshed session
+        run: |
+          rm -f state.enc
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY -in state.json -out state.enc
+      - name: Save session to cache
+        uses: actions/cache/save@v4
+        with:
+          path: state.enc
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
+      - name: Remove plaintext session
+        if: always()
+        run: rm -f state.json
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+          retention-days: 3
+
+  # GitHub's own scheduler often skips the apply workflow's crons, but this
+  # workflow is started on time by cron-job.org. So each timed run also starts
+  # the daily job applications; that workflow's guard applies only once a day.
+  trigger-apply:
+    needs: [guard, refresh]
+    if: ${{ always() && (github.event_name == 'schedule' || inputs.source == 'timer') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run naukri-apply.yml --repo "$GITHUB_REPOSITORY" --ref main -f source=timer

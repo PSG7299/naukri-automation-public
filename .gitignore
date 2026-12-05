@@ -1,0 +1,7 @@
+screenshots/
+__pycache__/
+.venv/
+state.json
+state.enc
+history.json
+report.md

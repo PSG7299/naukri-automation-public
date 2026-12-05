@@ -1,0 +1,135 @@
+name: Apply to Naukri jobs
+run-name: ${{ inputs.dry_run && 'Dry run (no applying)' || 'Apply to Naukri jobs' }}
+
+# Once a day: search Naukri for matching jobs (apply_config.json) and easy-apply
+# to up to 15. Same headed Chrome + saved session as the profile refresh.
+on:
+  schedule:
+    # 10:30 IST, with backups at 12:00 and 14:30 IST in case GitHub drops a
+    # run; the guard makes sure only one of them applies each day.
+    - cron: "0 5 * * *"
+    - cron: "30 6 * * *"
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list matching jobs, don't apply"
+        type: boolean
+        default: false
+      max:
+        description: "Max applications this run (blank = config value)"
+        required: false
+        default: ""
+      source:
+        description: "manual or timer"
+        required: false
+        default: manual
+
+# Same group as the refresh workflow: they share the saved session.
+concurrency:
+  group: naukri-refresh
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow naukri-apply.yml \
+                     --status success --limit 10 --json databaseId,createdAt,displayTitle \
+                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"Dry run\") | not) | .createdAt][0] // empty")
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 72000 ]; then
+              skip=true
+              echo "Already applied today ($last); skipping."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+  apply:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STATE_KEY: ${{ secrets.NAUKRI_STATE_KEY }}
+      CACHE_PREFIX: naukri-state-${{ vars.NAUKRI_SEED_VERSION }}-
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright + Chrome + Xvfb
+        run: |
+          pip install playwright
+          playwright install --with-deps chrome
+          sudo apt-get install -y xvfb
+
+      - name: Restore saved session (latest from cache)
+        uses: actions/cache/restore@v4
+        with:
+          path: state.enc
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
+          restore-keys: ${{ env.CACHE_PREFIX }}
+      - name: Restore job history (jobs already applied to / not applicable)
+        uses: actions/cache/restore@v4
+        with:
+          path: history.json
+          key: naukri-history-${{ github.run_id }}
+          restore-keys: naukri-history-
+      - name: Decrypt session (cache, else seed secret)
+        env:
+          STATE_SEED: ${{ secrets.NAUKRI_STATE_SEED }}
+        run: |
+          if [ -f state.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY -in state.enc -out state.json
+          elif [ -n "$STATE_SEED" ]; then
+            echo "$STATE_SEED" | base64 -d > state.json
+          fi
+
+      - name: Apply to matching jobs (headed, virtual display)
+        env:
+          NAUKRI_EMAIL: ${{ secrets.NAUKRI_EMAIL }}
+          NAUKRI_PASSWORD: ${{ secrets.NAUKRI_PASSWORD }}
+          NAUKRI_STATE_IN: state.json
+          NAUKRI_STATE_OUT: state.json
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          MAX_APPLICATIONS: ${{ inputs.max }}
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python apply_jobs.py
+
+      - name: Encrypt refreshed session
+        run: |
+          rm -f state.enc
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY -in state.json -out state.enc
+      - name: Save session to cache
+        uses: actions/cache/save@v4
+        with:
+          path: state.enc
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
+      - name: Save job history
+        if: always() && hashFiles('history.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: history.json
+          key: naukri-history-${{ github.run_id }}
+      - name: Remove plaintext session
+        if: always()
+        run: rm -f state.json
+
+      - name: Upload report + screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apply-report
+          path: |
+            report.md
+            screenshots/
+          retention-days: 7
