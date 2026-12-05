@@ -11,7 +11,9 @@ This runs on GitHub's servers, for free, with no PC or phone left on:
   jobs that ask something it has no answer for.
 
 Everything lives in **your own private copy**. Nobody else sees your password,
-answers or applications, and you see nobody else's.
+answers or applications, and you see nobody else's. This template repo is
+public but holds only code: never put your details in it, and don't fork it.
+Use **Use this template** and choose **Private**.
 
 Setup takes about 30 minutes, once.
 
@@ -21,7 +23,7 @@ Setup takes about 30 minutes, once.
 
 | Thing | Notes |
 |---|---|
-| GitHub account | Free. Send your GitHub username to whoever shared this, so they can give you access. |
+| GitHub account | Free. Sign up at github.com. |
 | Naukri account | With a **Resume Headline** already filled in on your profile. |
 | Windows PC, for setup only | Used once to log in to Naukri (and again only if Naukri asks for an OTP months later). |
 | Google Chrome | Installed on that PC. |
@@ -31,7 +33,7 @@ Setup takes about 30 minutes, once.
 
 ## Step 1: Make your own copy
 
-1. Open the template repo link you were sent (you must have accepted the invite).
+1. Open https://github.com/PSG7299/naukri-automation-public (signed in to GitHub).
 2. Click the green **Use this template** button, then **Create a new repository**.
 3. Owner: you. Name: anything, e.g. `naukri-bot`. Choose **Private**. Click **Create repository**.
 
