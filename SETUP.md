@@ -1,45 +1,37 @@
-# Naukri auto-refresh + auto-apply: setup guide
+# Naukri + LinkedIn job automation: setup guide
 
-This runs on GitHub's servers, for free, with no PC or phone left on:
+This repo has **two independent parts**. Set up one, or both:
 
-- **Profile refresh, 3 times a day (9:00, 13:00, 18:00 IST).** It re-saves your
-  Resume Headline (adds or removes a full stop at the end), so Naukri shows your
-  profile as recently updated and ranks it higher in recruiter searches.
-- **Auto-apply, once a day (optional).** It searches Naukri for your keywords and
-  applies to up to 15 "easy apply" jobs whose key skills match your CV by 60% or
-  more. It answers the recruiter's questions from a file you fill in, and skips
-  jobs that ask something it has no answer for.
+| Part | What it does | Runs on | Needs |
+|---|---|---|---|
+| **A. Naukri** (`naukri/`) | Refreshes your profile 3 times a day (so it ranks higher in recruiter searches) and, optionally, applies to up to 15 matching jobs a day | GitHub's servers: free, no PC needs to be on | Naukri login |
+| **B. LinkedIn** (`linkedin/`) | Applies to up to 5 matching **Easy Apply** jobs a day | **Your own Windows PC** (LinkedIn blocks servers) | PC on during the day; LinkedIn login |
 
-Everything lives in **your own private copy**. Nobody else sees your password,
-answers or applications, and you see nobody else's. This template repo is
-public but holds only code: never put your details in it, and don't fork it.
-Use **Use this template** and choose **Private**.
+Both parts share one file with your details, **`profile.json`** (experience,
+CV skills, salary, notice period and so on), so you fill it in once.
 
-Setup takes about 30 minutes, once.
+Everything lives in **your own private copy**. Nobody else sees your
+passwords, answers or applications. This template repo is public but holds only
+code: never put your details in it, and don't fork it. Use
+**Use this template** and choose **Private**.
 
----
-
-## What you need
-
-| Thing | Notes |
-|---|---|
-| GitHub account | Free. Sign up at github.com. |
-| Naukri account | With a **Resume Headline** already filled in on your profile. |
-| Windows PC, for setup only | Used once to log in to Naukri (and again only if Naukri asks for an OTP months later). |
-| Google Chrome | Installed on that PC. |
-| cron-job.org account | Free. Starts the runs on time (GitHub's own timer is unreliable). |
+> Use at your own risk. Automated logins and applications may go against
+> Naukri's and LinkedIn's terms. LinkedIn in particular bans bots, so keep
+> its daily limit low (default 5).
 
 ---
 
-## Step 1: Make your own copy
+## Everyone: steps 1 to 3
+
+### Step 1: Make your own private copy
 
 1. Open https://github.com/PSG7299/naukri-automation-public (signed in to GitHub).
 2. Click the green **Use this template** button, then **Create a new repository**.
-3. Owner: you. Name: anything, e.g. `naukri-bot`. Choose **Private**. Click **Create repository**.
+3. Owner: you. Name: anything, e.g. `job-bot`. Choose **Private**. Click **Create repository**.
 
 From here on, "your repo" means this new copy.
 
-## Step 2: Install the tools on your PC (once)
+### Step 2: Install the tools on your PC (once)
 
 Open **PowerShell** and run:
 
@@ -49,80 +41,43 @@ winget install --id GitHub.cli -e
 winget install --id Python.Python.3.12 -e
 ```
 
-Close and reopen PowerShell, then sign in to GitHub:
+You also need **Google Chrome**. Close and reopen PowerShell, then:
 
 ```powershell
 gh auth login
 ```
 
-Choose: GitHub.com, HTTPS, Yes (authenticate Git), Login with a web browser.
-Copy the code it shows, press Enter, and approve in the browser.
-
-## Step 3: Download your repo
-
-Replace `yourname/naukri-bot` with your repo:
+Choose: GitHub.com, HTTPS, Yes, Login with a web browser. Copy the code it shows,
+press Enter, and approve in the browser. Then download your repo (put your own
+name and repo in place of `yourname/job-bot`):
 
 ```powershell
 cd $HOME
-gh repo clone yourname/naukri-bot
-cd naukri-bot
+gh repo clone yourname/job-bot
+cd job-bot
 ```
 
-## Step 4: Add your Naukri login as secrets
+### Step 3: Set up the timer (makes everything run on time)
 
-These are stored encrypted in **your** repo. They are never shown again, not
-even to you.
+GitHub's built-in schedule often runs hours late, so a free external timer
+starts the **Daily runs** workflow at 9:00, 13:00 and 18:00 IST. Each run
+refreshes Naukri (if Part A is on) and starts the day's applications (for
+whichever parts are on).
 
-```powershell
-gh secret set NAUKRI_EMAIL
-gh secret set NAUKRI_PASSWORD
-```
-
-Each command asks you to paste the value; paste it and press Enter.
-(Or on github.com: your repo, Settings, Secrets and variables, Actions, New repository secret.)
-
-## Step 5: Log in to Naukri once (saves the session)
-
-Naukri sends an OTP when it sees a new device, and GitHub's servers can't read
-your email. So you log in once on your PC, and the logged-in session is saved
-to your repo as a secret:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\seed_session.ps1
-```
-
-- It asks for your Naukri email and password. They are not saved anywhere by this step.
-- A Chrome window opens and logs in. **If Naukri asks for an OTP, type it in that window.**
-- Wait for the green "Session saved to GitHub" message.
-
-## Step 6: Test the profile refresh
-
-1. On github.com, open your repo and go to the **Actions** tab. If asked, click **I understand my workflows, go ahead and enable them**.
-2. Click **Refresh Naukri profile** on the left, then **Run workflow**, then **Run workflow**.
-3. After about a minute it should turn green. Open your Naukri profile: the
-   Resume Headline should have gained or lost a full stop at the end.
-
-If it's red, see "When something goes wrong" below.
-
-## Step 7: Set up the timer (makes it run on time)
-
-GitHub's built-in schedule often runs hours late or skips runs, so a free
-external timer starts it instead.
-
-**7a. Create a GitHub token** (lets the timer start your workflow, nothing else):
+**3a. Create a GitHub token** (it can only start workflows in your repo):
 
 1. Open https://github.com/settings/personal-access-tokens/new
-2. Token name: `naukri-timer`. Expiration: up to 1 year (put a reminder in your calendar).
+2. Token name: `job-bot-timer`. Expiration: up to 1 year (put a reminder in your calendar).
 3. Repository access: **Only select repositories**, then pick your repo.
-4. Permissions, Repository permissions: **Actions: Read and write**.
+4. Repository permissions: **Actions: Read and write**.
 5. Click **Generate token** and copy it (it's shown only once).
 
-**7b. Create the timer job** at https://console.cron-job.org (sign up, then **Create cronjob**):
+**3b. Create the timer job** at https://console.cron-job.org (sign up, then **Create cronjob**):
 
 | Field | Value |
 |---|---|
-| Title | `Naukri refresh` |
-| URL | `https://api.github.com/repos/yourname/naukri-bot/actions/workflows/naukri.yml/dispatches` (put your repo in it) |
+| Title | `Job bot` |
+| URL | `https://api.github.com/repos/yourname/job-bot/actions/workflows/daily.yml/dispatches` (put your repo in it) |
 | Schedule | Custom; crontab expression `0 9,13,18 * * *` |
 | Advanced: Time zone | `Asia/Kolkata` |
 | Advanced: Request method | `POST` |
@@ -131,65 +86,161 @@ external timer starts it instead.
 
 Click **Test run**. **204 No Content** means it worked. Then click **Create**.
 
-That's it for the profile refresh. The same timer also starts auto-apply, which
-stays off until you do step 8.
+Also open your repo on github.com, go to the **Actions** tab, and if asked click
+**I understand my workflows, go ahead and enable them**.
 
-## Step 8 (optional): Turn on auto-apply
+---
 
-All of this is in **one file: `apply_config.json`**. Edit it on github.com
-(open the file, click the pencil icon, then **Commit changes** when done), or
-in Notepad in your downloaded folder and push it.
+## Fill in `profile.json` (for auto-apply, either part)
 
-Fill in, top to bottom:
+Skip this if you only want the Naukri profile refresh.
+
+Edit it on github.com (open the file, click the pencil icon, then **Commit
+changes**), or in Notepad in your downloaded folder and push it.
 
 | Setting | What to put |
 |---|---|
 | `my_years`, `total_years_text` | Your total experience, e.g. `3` and `"3"` |
-| `searches` | What you'd type in Naukri's search box, plus city. Add 3 to 7 searches. |
 | `title_include` | Words a job title must contain, e.g. `"java"`, `"backend"` |
 | `title_exclude` | Words that rule a job out, e.g. `"manager"`, `"intern"` |
 | `locations_ok` | Cities you accept, lowercase, plus `"remote"` if you want remote jobs |
-| `cv_skills` | **Every technical skill on your CV**, lowercase. Used for the 60% match. |
-| `skill_years` | Years per skill, e.g. `"\\bjava\\b": 3`. Answers "How many years in X?" and "Do you have experience in X?". |
+| `cv_skills` | **Every technical skill on your CV**, lowercase. A job is only applied to if 60% (`min_match`) of its skills are in this list. |
+| `skill_years` | Years per skill, e.g. `"\\bjava\\b": 3`. Answers "How many years in X?" and "Do you have experience in X?" (Yes if more than 0). Put more specific patterns first. |
 | `birth_date` | `"YYYY-MM-DD"`, or leave `null` |
-| `answers` | Each rule has a `_fill` hint. Replace `null` in `text` (and `choose`, if it's a range question) with your answer. |
+| `answers` | Each rule has a `_fill` hint. Replace `null` in `text` (and `choose`, for questions with buttons) with your answer. |
 
 How answers work:
 
 - `text` is typed when the question has a text box, e.g. `"text": "9.5"`.
-- `choose` is the list of buttons it may click, in order of preference, e.g.
-  `"choose": ["9.5", "9-10", "5-10"]`. It also matches part of a button's text.
+- `choose` lists the buttons or options it may pick, in order of preference,
+  e.g. `"choose": ["9.5", "9-10", "5-10"]`. It also matches part of an option's text.
 - Anything left `null` counts as "unknown": that job is skipped and the question
   is listed in the daily report, so you can add an answer.
 - Keep the quotes and commas exactly as they are. If GitHub shows a red error
   after you commit, a comma or quote is missing.
 
-When you're done, set `"enabled": true` at the top and commit.
+---
 
-**Do a dry run first.** Actions, **Apply to Naukri jobs**, Run workflow, tick
-**dry run**, Run workflow. It lists the jobs it *would* apply to, without
-applying. Open the run, then **Summary**, to see the report.
+## Part A: Naukri
 
-Happy with the list? Then do a small real test: Run workflow with **max** = `1`.
-After that it runs every day by itself, right after the 9:00 refresh.
+### A1. Add your Naukri login as secrets
 
-**Every few days, read the report:** Actions, Apply to Naukri jobs, the latest
-run, Summary. It lists:
+In PowerShell, inside your repo folder:
+
+```powershell
+gh secret set NAUKRI_EMAIL
+gh secret set NAUKRI_PASSWORD
+```
+
+Paste each value when asked. They're stored encrypted in your repo and never shown again.
+
+### A2. Log in once (saves the session)
+
+Naukri sends an OTP when it sees a new device, and GitHub's servers can't read
+your email, so log in once on your PC:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\naukri\seed_session.ps1
+```
+
+A Chrome window opens and logs in. **If Naukri asks for an OTP, type it in that
+window.** Wait for "Session saved to GitHub".
+
+### A3. Test the profile refresh
+
+Actions tab, **Daily runs**, **Run workflow**, then **Run workflow**. After
+about a minute it turns green, and your Naukri Resume Headline gains or loses a
+full stop at the end. (Your profile needs a Resume Headline already.)
+
+From now on the timer refreshes it 3 times a day. Don't want the refresh? Set
+`"refresh_enabled": false` in `naukri/naukri.json`.
+
+### A4. (Optional) Naukri auto-apply
+
+1. Fill in `profile.json` (section above).
+2. In `naukri/naukri.json`, set `searches`: what you'd type in Naukri's search
+   box, plus a city, or `"remote": true`. 3 to 7 searches is good.
+3. Set `"enabled": true` in `naukri/naukri.json` and commit.
+4. **Dry run first:** Actions, **Apply to Naukri jobs**, Run workflow, tick
+   **dry run**. It lists the jobs it *would* apply to. Open the run, then **Summary**.
+5. Small real test: Run workflow with **max** = `1`.
+
+After that it applies by itself every day after the 9:00 timer run (up to 15 a day).
+
+---
+
+## Part B: LinkedIn
+
+LinkedIn runs on **your PC**, which needs to be on and signed in to Windows at
+some point each day. If it's off, that day's run waits and runs when the PC is
+back (it gives up after 24 hours).
+
+### B1. Install the runner on your PC (once)
+
+In PowerShell, inside your repo folder:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\linkedin\setup_runner.ps1
+```
+
+It downloads GitHub's official runner, connects it to your repo, and sets it to
+start when you sign in to Windows and keep itself running. It ends by printing
+your runner as `online`.
+
+### B2. Sign in to LinkedIn once
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\linkedin\linkedin_login.ps1
+```
+
+A Chrome window opens on LinkedIn's login page. Sign in, and complete any PIN
+or security check. The window closes by itself once your feed loads. This uses
+a separate Chrome profile just for the bot, so your normal Chrome isn't
+touched, and no password is saved anywhere.
+
+### B3. Settings
+
+1. Fill in `profile.json` (section above). LinkedIn uses the same answers.
+2. In `linkedin/linkedin.json`:
+   - `geo_id`: your city's LinkedIn location id. Search jobs on LinkedIn in your
+     city and copy the number after `geoId=` in the address bar. (Pune is `114806696`.)
+   - `searches`: what you'd type in LinkedIn's job search. Add `"remote": true`
+     to a search to look for remote jobs in India instead.
+   - `max_applications`: keep it at 5 or less.
+3. Set `"enabled": true` in `linkedin/linkedin.json` and commit.
+
+### B4. Test
+
+1. **Dry run:** Actions, **Apply to LinkedIn jobs (PC)**, Run workflow, tick
+   **dry run**. It fills in real Easy Apply forms on your PC but **discards them
+   before Submit**. Check the run's **Summary** for every answer it would give.
+2. Small real test: Run workflow with **max** = `1`.
+
+After that it applies by itself once a day after the 9:00 timer run.
+
+---
+
+## Read the daily report
+
+Actions tab, then **Apply to Naukri jobs** or **Apply to LinkedIn jobs (PC)**, the
+latest run, **Summary**. It lists:
 
 - jobs applied to, with their CV match %
-- every question it answered, and the answer it gave
-- questions with no saved answer (add them to `answers`, or ask whoever shared this)
+- every question it answered, and the answer given
+- questions with no saved answer (add them to `profile.json`)
 - skipped jobs and why
 
 ---
 
 ## Which files to touch
 
-| File | Edit? |
-|---|---|
-| `apply_config.json` | **Yes.** Your search, CV skills and answers. |
-| GitHub secrets `NAUKRI_EMAIL`, `NAUKRI_PASSWORD` | Yes, in step 4 (and again if you change your Naukri password). |
-| Everything else (`*.py`, `.github/workflows/*`, `*.ps1`) | No. |
+| File | Part | Edit? |
+|---|---|---|
+| `profile.json` | both | **Yes.** Your skills, filters and answers. |
+| `naukri/naukri.json` | A | **Yes.** On/off switches and Naukri searches. |
+| `linkedin/linkedin.json` | B | **Yes.** On/off switch, city id and LinkedIn searches. |
+| Secrets `NAUKRI_EMAIL`, `NAUKRI_PASSWORD` | A | Yes, in step A1. |
+| Everything else (`*.py`, `*.ps1`, `.github/workflows/*`) | | No. |
 
 ---
 
@@ -197,22 +248,27 @@ run, Summary. It lists:
 
 | What you see | Fix |
 |---|---|
-| Red run with "Naukri asked for an OTP ... Re-seed it" | Your saved login expired. Run step 5 again on your PC. |
-| Red run with "Access Denied" | Naukri's bot protection. Re-run once later; if it keeps happening, tell whoever shared this. |
-| You changed your Naukri password | `gh secret set NAUKRI_PASSWORD` with the new one, then step 5 again. |
-| cron-job.org history shows **401** | The GitHub token expired or is wrong. Make a new one (7a) and paste it into the job's Authorization header. |
-| cron-job.org shows **404** | The URL has the wrong repo name, or the token doesn't have access to the repo. |
-| Runs stopped after about 2 months | GitHub pauses scheduled workflows after 60 days with no repo changes. Actions tab, re-enable. (The cron-job.org timer keeps working anyway.) |
-| Auto-apply applies to nothing | Read the run's Summary: it says why each job was skipped (title, CV match, unknown question, company-site job...). |
-| Wrong answer given to a recruiter | Fix that rule in `apply_config.json`. Rules are checked top to bottom; the first match wins. |
+| Naukri run red: "Naukri asked for an OTP ... Re-seed it" | Saved login expired. Run step A2 again. |
+| Naukri run red: "Access Denied" | Naukri's bot protection. Try once more later; if it keeps happening, tell whoever shared this. |
+| You changed your Naukri password | `gh secret set NAUKRI_PASSWORD`, then step A2 again. |
+| LinkedIn run red: "LinkedIn is not signed in" | Run step B2 again. |
+| LinkedIn run stuck as **Queued** | The PC or runner is off. Turn the PC on and sign in; the runner starts within 15 minutes. |
+| LinkedIn shows a security check or restriction | Stop the LinkedIn part (`"enabled": false`) for a few days, sign in manually, then use a lower `max_applications`. |
+| cron-job.org history shows **401** | The GitHub token expired or is wrong. Make a new one (3a) and paste it into the job's Authorization header. |
+| cron-job.org shows **404** | Wrong repo name in the URL, or the token can't access your repo. |
+| Nothing ran after about 2 months | GitHub pauses scheduled workflows after 60 days with no repo changes. Actions tab, re-enable. (The cron-job.org timer keeps working anyway.) |
+| Auto-apply applies to nothing | Read the run's Summary: it says why each job was skipped. |
+| Wrong answer given to a recruiter | Fix that rule in `profile.json`. Rules are checked top to bottom; the first match wins. |
 
-**To stop everything:** disable the cron-job.org job, and in your repo's Actions tab
-open each workflow, click the **...** menu, then **Disable workflow**.
+**Turn a part off:** set `"enabled": false` (and for Naukri also
+`"refresh_enabled": false`) in that part's json. **Stop everything:** disable the
+cron-job.org job. **Remove the LinkedIn runner:** `Unregister-ScheduledTask` with
+the task name printed at the end of B1, then delete the folder it printed.
 
 ---
 
 ## Costs and limits
 
-- Free. A private repo gets 2,000 free GitHub Actions minutes a month; this uses roughly 400 to 600.
-- Naukri limits how many jobs you can apply to per day. The bot stops at 15.
-- Use at your own risk: automated logins and applications may go against Naukri's terms.
+- Free. A private repo gets 2,000 free GitHub Actions minutes a month; Part A
+  uses roughly 400 to 600. Part B runs on your PC and uses almost none.
+- The bots stop at 15 Naukri and 5 LinkedIn applications a day.

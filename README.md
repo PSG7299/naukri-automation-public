@@ -1,10 +1,16 @@
-# Naukri auto-refresh + auto-apply (template)
+# Naukri + LinkedIn job automation (template)
 
-Refreshes your Naukri profile 3 times a day and, optionally, applies to
-matching jobs once a day, all on GitHub's servers.
+Two independent parts. Use one or both:
+
+| Folder | What it does |
+|---|---|
+| `naukri/` | Refreshes your Naukri profile 3 times a day and, optionally, applies to matching jobs (runs on GitHub's servers) |
+| `linkedin/` | Applies to matching LinkedIn Easy Apply jobs, up to 5 a day (runs on your own PC) |
+
+Shared settings and answers: `profile.json`. Each part has its own on/off
+switch in `naukri/naukri.json` and `linkedin/linkedin.json`.
 
 **Start here: [SETUP.md](SETUP.md).**
 
-Click **Use this template** to make your own private copy. This template
-contains no one's personal data or passwords. You add your own as secrets
-in your copy.
+Click **Use this template** to make your own **private** copy. This template
+contains no one's personal data or passwords; you add your own in your copy.

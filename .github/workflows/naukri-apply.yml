@@ -35,15 +35,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     outputs:
       skip: ${{ steps.check.outputs.skip }}
     steps:
+      - uses: actions/checkout@v4
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           skip=false
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
+          if [ "$(jq -r '.enabled // false' naukri/naukri.json)" != "true" ]; then
+            skip=true
+            echo "Naukri auto-apply is off (naukri/naukri.json: enabled false)."
+          elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
             last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow naukri-apply.yml \
                      --status success --limit 10 --json databaseId,createdAt,displayTitle \
                      --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"Dry run\") | not) | .createdAt][0] // empty")
@@ -103,7 +108,7 @@ jobs:
           NAUKRI_STATE_OUT: state.json
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           MAX_APPLICATIONS: ${{ inputs.max }}
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python apply_jobs.py
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python naukri/apply_jobs.py
 
       - name: Encrypt refreshed session
         run: |

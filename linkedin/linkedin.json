@@ -1,0 +1,25 @@
+{
+  "_help": "LinkedIn part (Easy Apply, runs on your own PC). See SETUP.md, Part B. Uses profile.json for filters and answers.",
+  "enabled": false,
+  "_enabled": "Set true after Part B is done (runner installed, signed in).",
+  "max_applications": 5,
+  "_max_applications": "Keep this low: LinkedIn bans bots. 5 a day looks like normal use.",
+  "max_job_pages": 20,
+  "geo_id": "114806696",
+  "_geo_id": "LinkedIn location id of your city. 114806696 = Pune District. To find yours: search jobs on LinkedIn in your city and copy the number after geoId= in the address bar.",
+  "date_posted": "r604800",
+  "_date_posted": "r86400 = past 24 hours, r604800 = past week",
+  "searches": [
+    {
+      "keywords": "java developer"
+    },
+    {
+      "keywords": "spring boot developer"
+    },
+    {
+      "keywords": "java developer",
+      "remote": true
+    }
+  ],
+  "_searches": "What you'd type in LinkedIn's job search. \"remote\": true searches remote jobs in India instead of your city."
+}

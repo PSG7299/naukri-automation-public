@@ -1,0 +1,417 @@
+"""LinkedIn Easy Apply, once a day, on your own PC (home IP, real Chrome).
+
+LinkedIn forbids automation and is quick to flag data-centre IPs, so this runs
+on the self-hosted runner on your PC, with a small daily cap (config
+linkedin.max_applications, default 5) and human-like pauses.
+
+Login: a separate Chrome profile on this PC (LINKEDIN_PROFILE_DIR, default
+%LOCALAPPDATA%\\naukri-bot\\linkedin-profile). Sign in once with
+linkedin_login.ps1; no LinkedIn password is stored anywhere.
+
+Search filters, CV-skill match (60%), years per skill and answers all come
+from apply_config.json, shared with the Naukri bot.
+
+  python linkedin_apply.py           apply (up to the daily cap)
+  python linkedin_apply.py --login   open the profile visibly to sign in
+  DRY_RUN=1                          fill every form but discard before Submit
+  MAX_APPLICATIONS=n                 cap for this run
+"""
+import json
+import os
+import random
+import re
+import sys
+import time
+from pathlib import Path
+from urllib.parse import quote, urlparse, parse_qs
+
+from playwright.sync_api import sync_playwright
+
+# Shared code lives next to this file (flat repo) or in ../naukri (template).
+_here = Path(__file__).resolve().parent
+for _p in (_here, _here.parent / "naukri"):
+    if (_p / "apply_jobs.py").is_file():
+        sys.path.insert(0, str(_p))
+        break
+
+import apply_jobs as aj  # noqa: E402
+from apply_jobs import CFG, QA_LOG, Skip, find_answer, pick, rx_any, score_skills, write_report
+from update_naukri import SHOTS, shot
+
+LI = CFG["linkedin"]
+if os.environ.get("MAX_APPLICATIONS", "").isdigit():
+    LI["max_applications"] = int(os.environ["MAX_APPLICATIONS"])
+DRY_RUN = aj.DRY_RUN
+BASE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "naukri-bot"
+PROFILE = Path(os.environ.get("LINKEDIN_PROFILE_DIR", str(BASE / "linkedin-profile")))
+HISTORY = Path(os.environ.get("LINKEDIN_HISTORY", str(BASE / "linkedin_history.json")))
+INDIA_GEO = "102713980"
+
+
+def pause(a=2.5, b=6.0):
+    time.sleep(random.uniform(a, b))
+
+
+class SessionExpired(RuntimeError):
+    pass
+
+
+# ---------- browser ----------
+
+def open_browser(p, visible):
+    PROFILE.mkdir(parents=True, exist_ok=True)
+    args = ["--disable-blink-features=AutomationControlled"]
+    if not visible:
+        args.append("--window-position=-2400,-2400")
+    ctx = p.chromium.launch_persistent_context(
+        str(PROFILE), channel="chrome", headless=False, args=args,
+        viewport={"width": 1366, "height": 900}, locale="en-IN", timezone_id="Asia/Kolkata",
+    )
+    ctx.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined})")
+    return ctx, (ctx.pages[0] if ctx.pages else ctx.new_page())
+
+
+def check_session(page):
+    page.goto("https://www.linkedin.com/feed/", wait_until="domcontentloaded", timeout=60000)
+    pause(3, 5)
+    u = page.url
+    if any(s in u for s in ("/login", "/checkpoint", "/authwall", "/uas/")):
+        raise SessionExpired(
+            "LinkedIn is not signed in (or asked for a security check). "
+            "On the PC run: powershell -ExecutionPolicy Bypass -File .\\linkedin_login.ps1")
+
+
+def login_mode():
+    with sync_playwright() as p:
+        ctx, page = open_browser(p, visible=True)
+        page.goto("https://www.linkedin.com/login", wait_until="domcontentloaded")
+        print(">>> Sign in to LinkedIn in the Chrome window (complete any PIN/security check).")
+        print(">>> Waiting up to 10 minutes...")
+        try:
+            page.wait_for_url(re.compile(r"linkedin\.com/(feed|jobs|in/|mynetwork)"), timeout=600000)
+            pause(3, 4)
+            print("Signed in. The session is saved in", PROFILE)
+        finally:
+            ctx.close()
+
+
+# ---------- finding jobs ----------
+
+def search_url(s):
+    q = f"keywords={quote(s['keywords'])}&f_AL=true&f_TPR={LI.get('date_posted', 'r604800')}"
+    q += f"&geoId={INDIA_GEO}&f_WT=2" if s.get("remote") else f"&geoId={LI['geo_id']}"
+    return f"https://www.linkedin.com/jobs/search/?{q}"
+
+
+def parse_card(text):
+    lines = [l.strip() for l in text.split("\n") if l.strip() and l.strip() != "·"]
+    if not lines:
+        return None
+    title = re.sub(r"^Selected,\s*", "", lines[0])
+    title = re.sub(r"\s*\(Verified job\)\s*$", "", title).strip()
+    i = 2 if len(lines) > 1 and lines[1] == title else 1
+    company = lines[i] if len(lines) > i else ""
+    loc = lines[i + 1] if len(lines) > i + 1 else ""
+    applied = any(re.match(r"^Applied\b", l) for l in lines)
+    return {"title": title, "company": company, "loc": loc, "applied": applied}
+
+
+def collect_jobs(page, history):
+    jobs, seen = [], set(history)
+    for s in LI["searches"]:
+        page.goto(search_url(s), wait_until="domcontentloaded", timeout=60000)
+        pause(4, 6)
+        cards = page.locator("main div[role=button][componentkey]").filter(has_text=re.compile(r"\bago\b"))
+        n, kept, reasons = cards.count(), 0, {}
+        for i in range(min(n, 25)):
+            card = cards.nth(i)
+            try:
+                card.scroll_into_view_if_needed(timeout=5000)
+                info = parse_card(card.inner_text(timeout=5000))
+                card.click(timeout=5000)
+            except Exception:
+                continue
+            time.sleep(random.uniform(1.0, 2.0))
+            jid = (parse_qs(urlparse(page.url).query).get("currentJobId") or [None])[0]
+            if not info or not jid or jid in seen:
+                continue
+            seen.add(jid)
+            info.update(id=jid, url=f"https://www.linkedin.com/jobs/view/{jid}/")
+            why = None
+            if info["applied"]:
+                why = "already applied"
+                history[jid] = why
+            elif not rx_any(CFG["title_include"], info["title"]):
+                why = "title"
+            elif rx_any(CFG["title_exclude"], info["title"]):
+                why = "title excluded"
+            elif rx_any(CFG.get("company_exclude", []), info["company"]):
+                why = "company excluded"
+            elif CFG.get("locations_ok") and not rx_any(CFG["locations_ok"], info["loc"]):
+                why = "location"
+            if why:
+                reasons[why] = reasons.get(why, 0) + 1
+            else:
+                jobs.append(info)
+                kept += 1
+        print(f"Search {s['keywords']!r}{' (remote)' if s.get('remote') else ''}: {n} cards, "
+              f"{kept} kept, dropped: {reasons}")
+        pause()
+    return jobs
+
+
+# ---------- the Easy Apply form ----------
+
+FIELDS_JS = """d => [...d.querySelectorAll('input:not([type=hidden]), select, textarea')].map((e, i) => {
+    const byFor = e.id ? (d.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.innerText || '') : '';
+    const isChoice = e.type === 'radio' || e.type === 'checkbox';
+    return {
+        i, tag: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '',
+        q: ((isChoice ? e.getAttribute('aria-label') : (e.getAttribute('aria-label') || byFor))
+             || e.closest('fieldset')?.querySelector('legend')?.innerText || '').replace(/\\*/g, '').trim(),
+        opt: isChoice ? (byFor || e.parentElement?.parentElement?.innerText || '').trim() : '',
+        value: e.value || '', checked: !!e.checked,
+        required: e.required || e.getAttribute('aria-required') === 'true',
+        invalid: e.getAttribute('aria-invalid') === 'true',
+        options: e.tagName === 'SELECT' ? [...e.options].map(o => o.text.trim()) : [],
+        selectedIndex: e.tagName === 'SELECT' ? e.selectedIndex : -1,
+        visible: !!(e.offsetParent || e.getClientRects().length),
+    };
+})"""
+
+
+def dialog(page):
+    return page.locator("dialog[open]").last
+
+
+def year_text(q, ans):
+    """LinkedIn's 'years' boxes usually want a whole number."""
+    if re.search(r"\byears?\b", q, re.I) and re.fullmatch(r"\d+(\.\d+)?", str(ans)):
+        return str(int(float(ans)))
+    return str(ans)
+
+
+def answer_of(q):
+    rule = find_answer(q)
+    if not rule or not (rule.get("text") or rule.get("choose")):
+        return None
+    return rule
+
+
+def fill_page(page, tag):
+    d = dialog(page)
+    fields = d.evaluate(FIELDS_JS)
+    inputs = d.locator("input:not([type=hidden]), select, textarea")
+    groups = {}
+    for f in fields:
+        if not f["visible"] and f["type"] not in ("radio", "checkbox"):
+            continue
+        el = inputs.nth(f["i"])
+        q = f["q"]
+        if f["type"] in ("radio", "checkbox"):
+            groups.setdefault((f["type"], f["name"] or q), []).append(f)
+            continue
+        if f["tag"] == "select":
+            placeholder = f["selectedIndex"] <= 0 or re.search(r"select an option", f["options"][f["selectedIndex"]] or "", re.I)
+            rule = answer_of(q) if q else None
+            if rule:
+                i = pick(f["options"], rule.get("choose") or [str(rule.get("text"))])
+                if i is not None:
+                    el.select_option(index=i)
+                    QA_LOG.append((tag, q[:150], f["options"][i]))
+                    continue
+            if placeholder and f["required"]:
+                raise Skip(f"unknown question: {q[:200]}" if not rule else
+                           f"no matching option for {q[:120]!r} in {f['options'][:8]}")
+            continue
+        # text / number / tel / email / textarea
+        if f["type"] in ("email", "file"):
+            continue
+        rule = answer_of(q) if q else None
+        if rule and rule.get("text"):
+            val = year_text(q, rule["text"])
+            if f["value"].strip() != val:
+                el.fill(val)
+            QA_LOG.append((tag, q[:150], val))
+        elif f["value"].strip() and not f["invalid"]:
+            continue  # LinkedIn pre-filled it (contact info, earlier answers)
+        elif f["required"] or f["invalid"]:
+            raise Skip(f"unknown question: {q[:200]}")
+    for (kind, _), opts in groups.items():
+        q = opts[0]["q"]
+        if kind == "checkbox":
+            for o in opts:
+                if re.search(r"\bfollow\b", o["opt"], re.I) and o["checked"]:
+                    inputs.nth(o["i"]).uncheck(force=True)
+            if any(o["required"] for o in opts) and not any(o["checked"] for o in opts):
+                rule = answer_of(q)
+                i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))]) if rule else None
+                if i is None:
+                    raise Skip(f"unknown question: {q[:200]}")
+                inputs.nth(opts[i]["i"]).check(force=True)
+                QA_LOG.append((tag, q[:150], opts[i]["opt"]))
+            continue
+        if any(o["checked"] for o in opts) and not answer_of(q):
+            continue  # e.g. resume already selected
+        rule = answer_of(q)
+        if not rule:
+            if any(o["checked"] for o in opts):
+                continue
+            raise Skip(f"unknown question: {q[:200]}")
+        i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))])
+        if i is None:
+            raise Skip(f"no matching option for {q[:120]!r} in {[o['opt'] for o in opts]}")
+        inputs.nth(opts[i]["i"]).check(force=True)
+        QA_LOG.append((tag, q[:150], opts[i]["opt"]))
+
+
+def form_errors(page):
+    try:
+        txt = dialog(page).inner_text(timeout=3000)
+    except Exception:
+        return ""
+    m = re.search(r"(Invalid input|Please (enter|make|select)[^\n]*|Enter a (valid|whole)[^\n]*|[^\n]*is required)", txt)
+    return m.group(0) if m else ""
+
+
+def discard(page):
+    try:
+        dialog(page).locator("button[aria-label*='Dismiss']").first.click(timeout=5000)
+        pause(1, 2)
+        page.locator("dialog[open] button").filter(has_text=re.compile(r"^\s*Discard\s*$")).first.click(timeout=5000)
+    except Exception:
+        pass
+
+
+def button(page, rx):
+    return dialog(page).locator("button").filter(has_text=re.compile(rx, re.I))
+
+
+def run_form(page, tag):
+    last = None
+    for _ in range(12):
+        fill_page(page, tag)
+        pause(1.0, 2.0)
+        submit = button(page, r"^\s*Submit application\s*$")
+        if submit.count():
+            if DRY_RUN:
+                shot(page, f"{tag}_ready_to_submit")
+                raise Skip("dry run: form filled, discarded before Submit")
+            submit.first.click()
+            for _ in range(10):
+                time.sleep(1)
+                body = page.inner_text("body")
+                if re.search(r"application (was )?sent|you applied|applied \d|application submitted", body, re.I):
+                    shot(page, f"{tag}_applied")
+                    try:
+                        dialog(page).locator("button[aria-label*='Dismiss'], button:has-text('Done')").first.click(timeout=3000)
+                    except Exception:
+                        pass
+                    return
+            shot(page, f"{tag}_after_submit")
+            raise Skip("clicked Submit but saw no confirmation")
+        nxt = button(page, r"^\s*(Next|Review|Continue)\s*$")
+        if not nxt.count():
+            shot(page, f"{tag}_no_next")
+            raise Skip("no Next/Review/Submit button")
+        fp = dialog(page).inner_text()
+        nxt.first.click()
+        pause(1.5, 3.0)
+        err = form_errors(page)
+        if err:
+            shot(page, f"{tag}_form_error")
+            raise Skip(f"form error: {err[:150]}")
+        if fp == last:
+            raise Skip("form did not advance")
+        last = fp
+    raise Skip("too many form pages")
+
+
+def min_years(jd):
+    m = re.search(r"(\d{1,2})\s*(?:\+|-|–|to)?\s*(\d{1,2})?\s*\+?\s*(?:years|yrs)", jd, re.I)
+    return int(m.group(1)) if m and int(m.group(1)) <= 30 else None
+
+
+def apply_job(page, job, tag):
+    page.goto(job["url"], wait_until="domcontentloaded", timeout=60000)
+    pause(3, 5)
+    main = page.inner_text("main") if page.locator("main").count() else page.inner_text("body")
+    if re.search(r"\bApplied \d+ \w+ ago\b|Application submitted", main):
+        raise Skip("already applied")
+    btn = page.locator("button[aria-label*='Easy Apply']")
+    if not btn.count():
+        raise Skip("no Easy Apply")
+    jd = main.split("About the job", 1)[-1]
+    y = min_years(jd)
+    if y is not None and y > CFG["my_years"] + CFG.get("exp_slack", 1):
+        raise Skip(f"needs {y}+ years")
+    score, detail = score_skills([], jd)
+    job["match"] = score
+    print(f"  match {score:.0%} ({detail})")
+    if score < CFG.get("min_match", 0.6):
+        raise Skip(f"low CV match {score:.0%} < {CFG.get('min_match', 0.6):.0%} ({detail})")
+    btn.first.click()
+    pause(2.5, 4)
+    if not page.locator("dialog[open]").count():
+        raise Skip("Easy Apply form did not open")
+    try:
+        run_form(page, tag)
+    except Skip:
+        discard(page)
+        raise
+
+
+def main():
+    if "--login" in sys.argv:
+        return login_mode()
+    if not LI.get("enabled", CFG.get("enabled", True)):
+        print('LinkedIn auto-apply is off ("enabled": false in its config).')
+        return
+    try:
+        history = json.loads(HISTORY.read_text(encoding="utf-8"))
+    except Exception:
+        history = {}
+    final = ("already applied", "no Easy Apply", "low CV match", "needs ")
+    applied, skipped, unknown = [], [], set()
+    code = 0
+    with sync_playwright() as p:
+        ctx, page = open_browser(p, visible=os.environ.get("INTERACTIVE") == "1")
+        try:
+            check_session(page)
+            jobs = collect_jobs(page, history)
+            print(f"{len(jobs)} matching jobs")
+            for n, job in enumerate(jobs[: LI.get("max_job_pages", 20)]):
+                if len(applied) >= LI["max_applications"]:
+                    break
+                tag = f"li{n:02d}"
+                try:
+                    apply_job(page, job, tag)
+                    applied.append(job)
+                    history[job["id"]] = f"applied {time.strftime('%Y-%m-%d')}"
+                    print(f"APPLIED: {job['title']} - {job['company']}")
+                except Skip as e:
+                    reason = str(e)
+                    if reason.startswith("unknown question: "):
+                        unknown.add(reason.split(": ", 1)[1])
+                    if reason.startswith(final):
+                        history[job["id"]] = reason[:60]
+                    skipped.append((job, reason))
+                    print(f"skip: {job['title']} - {job['company']}: {reason}")
+                pause(6, 14)
+        except SessionExpired as e:
+            print(f"FAILED: {e}", file=sys.stderr)
+            code = 1
+        except Exception as e:
+            shot(page, "li_error")
+            print(f"FAILED: {e}", file=sys.stderr)
+            code = 1
+        finally:
+            HISTORY.parent.mkdir(parents=True, exist_ok=True)
+            HISTORY.write_text(json.dumps(history), encoding="utf-8")
+            ctx.close()
+    write_report(applied, skipped, unknown, title="LinkedIn Easy Apply")
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

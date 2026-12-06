@@ -1,19 +1,16 @@
-name: Refresh Naukri profile
+name: Daily runs
 
-# Runs on GitHub's servers: headed Chrome on a virtual display (Akamai blocks
-# headless) and a saved session (Naukri emails an OTP on new-device logins).
+# Started by the cron-job.org timer at 09:00, 13:00 and 18:00 IST (SETUP.md,
+# step 3), with GitHub's own schedule as a backup. Each run:
+#   1. refreshes the Naukri profile (if naukri/naukri.json has refresh_enabled)
+#   2. starts the apply workflows; each one only runs once a day and only if
+#      its part is switched on.
 on:
   schedule:
-    # UTC. 03:30, 07:30, 12:30 UTC = 09:00, 13:00, 18:00 IST
+    # UTC. 03:30, 07:30, 12:30 UTC = 09:00, 13:00, 18:00 IST, plus backups.
     - cron: "30 3,7,12 * * *"
-    # Backups (~09:37/10:17, 13:37/14:17, 18:37/19:17 IST). GitHub's scheduler
-    # sometimes delays or drops runs; these only refresh if no run succeeded
-    # in the last 2 hours (see the guard job), so it stays 3 refreshes/day.
     - cron: "7 4,8,13 * * *"
     - cron: "47 4,8,13 * * *"
-  # Manual runs, and the external timer (cron-job.org POSTs to the dispatch API
-  # with inputs.source=timer at 09:00/13:00/18:00 IST because GitHub's
-  # scheduler is unreliable). Timer runs go through the guard like schedules.
   workflow_dispatch:
     inputs:
       source:
@@ -30,28 +27,32 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     outputs:
       skip: ${{ steps.check.outputs.skip }}
+      refresh: ${{ steps.check.outputs.refresh }}
     steps:
+      - uses: actions/checkout@v4
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           skip=false
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
-            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow naukri.yml \
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow daily.yml \
                      --status success --limit 10 --json databaseId,createdAt \
                      --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | .createdAt][0] // empty")
             if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 7200 ]; then
               skip=true
-              echo "Last successful refresh at $last (under 2h ago); skipping."
+              echo "Last successful run at $last (under 2h ago); skipping."
             fi
           fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "refresh=$(jq -r '.refresh_enabled // false' naukri/naukri.json)" >> "$GITHUB_OUTPUT"
 
   refresh:
     needs: guard
-    if: needs.guard.outputs.skip != 'true'
+    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.refresh == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -94,7 +95,7 @@ jobs:
           NAUKRI_PASSWORD: ${{ secrets.NAUKRI_PASSWORD }}
           NAUKRI_STATE_IN: state.json
           NAUKRI_STATE_OUT: state.json
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python update_naukri.py
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python naukri/update_naukri.py
 
       - name: Encrypt refreshed session
         run: |
@@ -117,9 +118,8 @@ jobs:
           path: screenshots/
           retention-days: 3
 
-  # GitHub's own scheduler often skips the apply workflow's crons, but this
-  # workflow is started on time by cron-job.org. So each timed run also starts
-  # the daily job applications; that workflow's guard applies only once a day.
+  # Start the daily applications (each workflow checks its own on/off switch
+  # and runs at most once a day).
   trigger-apply:
     needs: [guard, refresh]
     if: ${{ always() && (github.event_name == 'schedule' || inputs.source == 'timer') }}
@@ -129,4 +129,6 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run naukri-apply.yml --repo "$GITHUB_REPOSITORY" --ref main -f source=timer
+        run: |
+          gh workflow run naukri-apply.yml --repo "$GITHUB_REPOSITORY" --ref main -f source=timer || true
+          gh workflow run linkedin-apply.yml --repo "$GITHUB_REPOSITORY" --ref main -f source=timer || true

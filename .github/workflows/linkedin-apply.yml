@@ -1,0 +1,94 @@
+name: Apply to LinkedIn jobs (PC)
+run-name: ${{ inputs.dry_run && 'LinkedIn dry run (no submitting)' || 'Apply to LinkedIn jobs' }}
+
+# Runs on the self-hosted runner on your Windows PC (home IP, real Chrome):
+# LinkedIn bans bots and flags data-centre IPs. Started once a day by the
+# timer-started "Daily runs" workflow (daily.yml); if the PC is off, the job
+# waits in the queue and runs when the PC is back, or expires after 24h.
+# Does nothing unless linkedin/linkedin.json has "enabled": true (SETUP.md, Part B).
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Fill the forms but discard before Submit"
+        type: boolean
+        default: false
+      max:
+        description: "Max applications this run (blank = config value, 5)"
+        required: false
+        default: ""
+      source:
+        description: "manual or timer"
+        required: false
+        default: manual
+
+concurrency:
+  group: linkedin-apply
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [ "$(jq -r '.enabled // false' linkedin/linkedin.json)" != "true" ]; then
+            skip=true
+            echo "LinkedIn auto-apply is off (linkedin/linkedin.json: enabled false)."
+          elif [ "${{ inputs.source }}" = "timer" ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow linkedin-apply.yml \
+                     --limit 10 --json databaseId,createdAt,displayTitle,status,conclusion \
+                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"LinkedIn dry run\") | not) | select(.conclusion == \"success\" or .status != \"completed\") | .createdAt][0] // empty")
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 72000 ]; then
+              skip=true
+              echo "Already ran (or queued) today ($last); skipping."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+  apply:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Python venv with Playwright
+        shell: powershell
+        run: |
+          $venv = Join-Path $env:RUNNER_TOOL_CACHE "naukri-venv"
+          if (-not (Test-Path "$venv\Scripts\python.exe")) {
+            python -m venv $venv
+            & "$venv\Scripts\python.exe" -m pip install -q --upgrade pip
+          }
+          & "$venv\Scripts\python.exe" -m pip install -q --upgrade --only-binary=:all: playwright
+          "VENV_PY=$venv\Scripts\python.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: LinkedIn Easy Apply
+        shell: powershell
+        env:
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          MAX_APPLICATIONS: ${{ inputs.max }}
+        run: |
+          & $env:VENV_PY linkedin/linkedin_apply.py
+          exit $LASTEXITCODE
+
+      - name: Upload report + screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linkedin-report
+          path: |
+            report.md
+            screenshots/
+          retention-days: 7

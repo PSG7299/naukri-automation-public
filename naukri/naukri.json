@@ -1,0 +1,26 @@
+{
+  "_help": "Naukri part. See SETUP.md, Part A.",
+  "refresh_enabled": true,
+  "_refresh_enabled": "Refresh your Naukri profile 3 times a day. Set false if you only want LinkedIn.",
+  "enabled": false,
+  "_enabled": "Naukri auto-apply. Set true after filling in profile.json (SETUP.md, Part A, step A6).",
+  "max_applications": 15,
+  "max_job_pages": 45,
+  "pages_per_search": 2,
+  "max_age_days": 30,
+  "searches": [
+    {
+      "keyword": "java developer",
+      "location": "pune"
+    },
+    {
+      "keyword": "spring boot developer",
+      "location": "pune"
+    },
+    {
+      "keyword": "java developer",
+      "remote": true
+    }
+  ],
+  "_searches": "Naukri searches to run daily. keyword = what you'd type in Naukri's search box; location = a city, or use \"remote\": true."
+}

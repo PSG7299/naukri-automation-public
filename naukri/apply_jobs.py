@@ -28,7 +28,25 @@ from playwright.sync_api import sync_playwright
 
 from update_naukri import INTERACTIVE, SHOTS, check_blocked, ensure_session, save_session, shot
 
-CFG = json.loads(Path(os.environ.get("APPLY_CONFIG", "apply_config.json")).read_text(encoding="utf-8"))
+def load_config():
+    """One file (APPLY_CONFIG or apply_config.json next to this script), or the
+    template layout: profile.json (shared) + naukri/naukri.json + linkedin/linkedin.json."""
+    here = Path(__file__).resolve().parent
+    read = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
+    if os.environ.get("APPLY_CONFIG"):
+        return read(os.environ["APPLY_CONFIG"])
+    if (here / "apply_config.json").is_file():
+        return read(here / "apply_config.json")
+    root = here.parent if (here.parent / "profile.json").is_file() else here
+    cfg = read(root / "profile.json")
+    if (root / "naukri" / "naukri.json").is_file():
+        cfg.update(read(root / "naukri" / "naukri.json"))
+    if (root / "linkedin" / "linkedin.json").is_file():
+        cfg["linkedin"] = read(root / "linkedin" / "linkedin.json")
+    return cfg
+
+
+CFG = load_config()
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 if os.environ.get("MAX_APPLICATIONS", "").isdigit():
     CFG["max_applications"] = int(os.environ["MAX_APPLICATIONS"])
