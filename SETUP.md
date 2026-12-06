@@ -91,6 +91,15 @@ whichever parts are on).
 
 Click **Test run**. **204 No Content** means it worked. Then click **Create**.
 
+**3c. (Optional, recommended for Naukri auto-apply) A backup timer for the
+applications.** The 9:00 run already starts the day's applications; this
+second job starts them again at 9:30 in case the first one didn't, and they
+still run only once a day. In cron-job.org open your job, then **Actions**,
+**Clone** (this copies the token, so you don't paste it again). In the copy:
+title `Job bot apply`, URL ending in `/naukri-apply.yml/dispatches` instead of
+`/daily.yml/dispatches`, schedule **Every day at 9:30**, switch **Enable job** on,
+**Save**, then **Test run** (204 = OK).
+
 Also open your repo on github.com, go to the **Actions** tab, and if asked click
 **I understand my workflows, go ahead and enable them**.
 
