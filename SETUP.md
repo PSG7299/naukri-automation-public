@@ -10,7 +10,16 @@ This repo has **two independent parts**. Set up one, or both:
 Both parts share one file with your details, **`profile.json`** (experience,
 CV skills, salary, notice period and so on), so you fill it in once.
 
-**Easier: let an AI guide you.** Copy the prompt in
+**Easiest: one click.** Download
+[JobBot-Setup.bat](https://github.com/PSG7299/naukri-automation-public/raw/main/JobBot-Setup.bat)
+(right-click, **Save link as**) and double-click it ("Windows protected your PC"
+→ **More info** → **Run anyway**). It does steps 1 to 3, fills in
+`profile.json` by asking you questions, and sets up Part A and/or Part B. Later,
+the **Job Bot** desktop shortcut opens a menu to update your details, add
+answers, sign in again, run a dry run or check the status. The rest of this
+guide is the same thing done by hand.
+
+**Or let an AI guide you.** Copy the prompt in
 [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md) into GitHub Copilot, ChatGPT, Claude
 or similar (attach your CV). It asks which parts you want, walks you through
 each step below, and helps fill in `profile.json` from your CV.

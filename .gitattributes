@@ -1,0 +1,2 @@
+# Keep Windows line endings in .bat files (cmd needs them), also when downloaded raw.
+*.bat -text

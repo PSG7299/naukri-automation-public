@@ -10,7 +10,22 @@ Two independent parts. Use one or both:
 Shared settings and answers: `profile.json`. Each part has its own on/off
 switch in `naukri/naukri.json` and `linkedin/linkedin.json`.
 
-**Start here: [SETUP.md](SETUP.md).**
+## One-click setup (Windows)
+
+1. Download **[JobBot-Setup.bat](https://github.com/PSG7299/naukri-automation-public/raw/main/JobBot-Setup.bat)**
+   (right-click the link, then **Save link as**).
+2. Double-click it. If Windows shows "Windows protected your PC", click
+   **More info**, then **Run anyway**.
+
+It installs what's needed, makes your own **private** copy of this repo on
+GitHub, and asks you everything step by step (which parts you want, your
+details, logins, the daily timer). It also puts a **Job Bot** shortcut on your
+desktop: double-click it any time to update your details, add an answer for a
+question from the daily report, sign in again, run a test or see the status.
+
+## Manual setup
+
+**[SETUP.md](SETUP.md)** explains every step.
 
 Prefer to be guided by an AI? Paste [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md)
 into GitHub Copilot, ChatGPT, Claude or similar, and it will walk you through
