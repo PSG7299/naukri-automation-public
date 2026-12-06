@@ -135,13 +135,14 @@ def collect_jobs(page, history):
         if len(jobs) >= want:
             break
         page.goto(search_url(s), wait_until="domcontentloaded", timeout=60000)
-        try:
-            page.wait_for_selector(cards_sel, timeout=15000)
+        cards = page.locator(cards_sel).filter(has_text=re.compile(r"\bago\b"))
+        try:  # a job card (its text has "... ago"), not the hidden filter widgets
+            cards.first.wait_for(state="attached", timeout=20000)
         except Exception:
+            shot(page, f"search_empty_{len(jobs)}")
             print(f"Search {s['keywords']!r}: no results")
             continue
         pause(0.8, 1.5)
-        cards = page.locator(cards_sel).filter(has_text=re.compile(r"\bago\b"))
         texts = cards.evaluate_all("els => els.map(e => e.innerText)")
         kept, reasons = 0, {}
         for i, text in enumerate(texts[:25]):
