@@ -55,6 +55,9 @@ Everyone:
   in the table in SETUP.md step 3b, with URL
   https://api.github.com/repos/<owner/repo>/actions/workflows/daily.yml/dispatches
   Its "Test run" must return 204. Then enable workflows in the Actions tab.
+  If I want Naukri auto-apply, also set up the optional 9:30 backup timer
+  (SETUP.md step 3c: clone the cron-job.org job so the token is copied, change
+  the URL to .../naukri-apply.yml/dispatches and the time to 9:30).
 Part A (Naukri):
 - `gh secret set NAUKRI_EMAIL` and `gh secret set NAUKRI_PASSWORD` (I type the
   values into the terminal prompt, not into this chat).
