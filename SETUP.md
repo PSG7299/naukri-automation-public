@@ -10,6 +10,11 @@ This repo has **two independent parts**. Set up one, or both:
 Both parts share one file with your details, **`profile.json`** (experience,
 CV skills, salary, notice period and so on), so you fill it in once.
 
+**Easier: let an AI guide you.** Copy the prompt in
+[AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md) into GitHub Copilot, ChatGPT, Claude
+or similar (attach your CV). It asks which parts you want, walks you through
+each step below, and helps fill in `profile.json` from your CV.
+
 Everything lives in **your own private copy**. Nobody else sees your
 passwords, answers or applications. This template repo is public but holds only
 code: never put your details in it, and don't fork it. Use

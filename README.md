@@ -12,5 +12,9 @@ switch in `naukri/naukri.json` and `linkedin/linkedin.json`.
 
 **Start here: [SETUP.md](SETUP.md).**
 
+Prefer to be guided by an AI? Paste [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md)
+into GitHub Copilot, ChatGPT, Claude or similar, and it will walk you through
+everything and help fill in `profile.json` from your CV.
+
 Click **Use this template** to make your own **private** copy. This template
 contains no one's personal data or passwords; you add your own in your copy.
