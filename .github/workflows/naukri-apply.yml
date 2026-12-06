@@ -49,9 +49,15 @@ jobs:
             skip=true
             echo "Naukri auto-apply is off (naukri/naukri.json: enabled false)."
           elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
-            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow naukri-apply.yml \
-                     --status success --limit 10 --json databaseId,createdAt,displayTitle \
-                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"Dry run\") | not) | .createdAt][0] // empty")
+            # Latest run whose "apply" job actually ran (skipped runs also end
+            # as "success", so the run's own status isn't enough).
+            last=""
+            for row in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow naukri-apply.yml \
+                           --status success --limit 20 --json databaseId,createdAt,displayTitle \
+                           --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"Dry run\") | not) | \"\(.databaseId),\(.createdAt)\""); do
+              ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${row%%,*}/jobs" --jq '[.jobs[] | select(.name=="apply") | .conclusion][0] // ""')
+              if [ "$ran" = "success" ]; then last=${row#*,}; break; fi
+            done
             if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 72000 ]; then
               skip=true
               echo "Already applied today ($last); skipping."

@@ -45,9 +45,19 @@ jobs:
             skip=true
             echo "LinkedIn auto-apply is off (linkedin/linkedin.json: enabled false)."
           elif [ "${{ inputs.source }}" = "timer" ]; then
-            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow linkedin-apply.yml \
-                     --limit 10 --json databaseId,createdAt,displayTitle,status,conclusion \
-                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"LinkedIn dry run\") | not) | select(.conclusion == \"success\" or .status != \"completed\") | .createdAt][0] // empty")
+            # Latest run that is still waiting/running, or whose "apply" job
+            # actually ran (skipped runs also end as "success").
+            last=""
+            for row in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow linkedin-apply.yml \
+                           --limit 20 --json databaseId,createdAt,displayTitle,status,conclusion \
+                           --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"LinkedIn dry run\") | not) | \"\(.databaseId),\(.createdAt),\(.status),\(.conclusion)\""); do
+              IFS=, read -r id created status concl <<< "$row"
+              if [ "$status" != "completed" ]; then last=$created; break; fi
+              if [ "$concl" = "success" ]; then
+                ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name=="apply") | .conclusion][0] // ""')
+                if [ "$ran" = "success" ]; then last=$created; break; fi
+              fi
+            done
             if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 72000 ]; then
               skip=true
               echo "Already ran (or queued) today ($last); skipping."
