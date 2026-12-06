@@ -172,8 +172,16 @@ After that it applies by itself every day after the 9:00 timer run (up to 15 a d
 ## Part B: LinkedIn
 
 LinkedIn runs on **your PC**, which needs to be on and signed in to Windows at
-some point each day. If it's off, that day's run waits and runs when the PC is
-back (it gives up after 24 hours).
+some point each day.
+
+**If your PC is off:** that day's run waits in the queue and runs as soon as
+the PC is on and you're signed in (the runner starts within 15 minutes). A
+run that waits more than 24 hours is cancelled by GitHub and the next day's
+run takes its place. Only one ever waits, so nothing piles up. Missed days are
+not made up: when the PC comes back it does one normal run (up to 5), which
+is safer on LinkedIn than a burst. Jobs posted while you were away are still
+found, because the search covers the past week. GitHub may email you about a
+cancelled run; that's harmless. Part A (Naukri) keeps running either way.
 
 ### B1. Install the runner on your PC (once)
 

@@ -316,11 +316,13 @@
     {
       "match": [
         "\\bex[- ]?(infy|infosys|wipro|tcs|accenture|cognizant|capgemini|hcl|tech mahindra|ibm|deloitte|\\w+ employee)\\b",
-        "\\bex[- ]employee"
+        "\\bex[- ]employee",
+        "(worked|employed) (with|for|at|in) .*(pvt|ltd|limited|\\binc\\b|\\bllp\\b|subsidiar|associate company|group compan)",
+        "employee id"
       ],
       "text": null,
       "choose": null,
-      "_fill": "Usually \"No\". If you worked at one of these, add a separate rule for that company ABOVE this one answering Yes."
+      "_fill": "Ex-employee / 'worked with <company> Pvt Ltd before? share employee ID' questions. Usually \"No\". If you worked at a company, add a rule for that company ABOVE this one answering Yes."
     },
     {
       "match": [
@@ -357,11 +359,13 @@
     },
     {
       "match": [
-        "rotational|night shift|24\\s*x\\s*7|uk shift|us shift|late (evening|night)"
+        "rotational|night shift|24\\s*x\\s*7|uk shift|us shift|late (evening|night)",
+        "aligned (with|to) (est|pst|cst|us|uk)",
+        "\\b(1[0-2]|[5-9])(:\\d{2})?\\s*pm\\b.{0,12}\\b([1-6])(:\\d{2})?\\s*am\\b"
       ],
       "text": null,
       "choose": null,
-      "_fill": "\"Yes\" or \"No\""
+      "_fill": "Night / rotational / US-hours shifts (e.g. 7:30 PM - 3:30 AM): \"Yes\" or \"No\""
     },
     {
       "match": [
