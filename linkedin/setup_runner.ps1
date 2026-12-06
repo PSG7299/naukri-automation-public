@@ -42,8 +42,10 @@ while (`$true) {
 "@ | Set-Content -Encoding UTF8 (Join-Path $dir "keepalive.ps1")
 
 $task = "Naukri bot runner (" + ($Repo -replace '/', '-') + ")"
-$action = New-ScheduledTaskAction -Execute "powershell.exe" `
-    -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dir\keepalive.ps1`""
+# conhost --headless: no window at all (Windows Terminal ignores -WindowStyle Hidden,
+# and closing a visible runner window would stop the runner).
+$action = New-ScheduledTaskAction -Execute "conhost.exe" `
+    -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\keepalive.ps1`""
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $every15 = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15)
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit 0 `
