@@ -181,7 +181,13 @@ def find_answer(question):
             for pat, yrs in CFG["skill_years"].items():
                 if re.search(pat, skill_part.group(2), re.I):
                     return {"text": str(yrs), "choose": [str(yrs), str(int(yrs))]}
-        if not skill_part or re.search(r"total|overall|it experience|professional experience|work experience", q):
+        # Total experience only when no specific skill is named ("... in total",
+        # "... in the IT industry"); LinkedIn's "years of work experience do you
+        # have with X" is about X, not the total.
+        generic = not skill_part or re.match(
+            r"\s*(total|overall|the it industry|it industry|it\b|software|the industry|this (field|domain|role)"
+            r"|your career|professional|work\b|all)", skill_part.group(2))
+        if generic or re.search(r"\btotal\b|\boverall\b", q):
             t = CFG["total_years_text"]
             return {"text": t, "choose": [t, str(int(float(t)))]}
         if CFG.get("default_skill_years") is not None:
