@@ -142,7 +142,12 @@ def collect_jobs(page, history):
             shot(page, f"search_empty_{len(jobs)}")
             print(f"Search {s['keywords']!r}: no results")
             continue
-        pause(0.8, 1.5)
+        for _ in range(4):  # the list renders lazily; scroll to load ~25 cards
+            try:
+                cards.last.scroll_into_view_if_needed(timeout=3000)
+            except Exception:
+                break
+            time.sleep(random.uniform(0.5, 0.9))
         texts = cards.evaluate_all("els => els.map(e => e.innerText)")
         kept, reasons = 0, {}
         for i, text in enumerate(texts[:25]):
