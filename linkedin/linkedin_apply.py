@@ -246,6 +246,15 @@ def answer_of(q):
     return rule
 
 
+def set_checked(el, value):
+    """Tick/untick a radio or checkbox that may be scrolled out of view."""
+    try:
+        el.scroll_into_view_if_needed(timeout=3000)
+        el.set_checked(value, force=True, timeout=3000)
+    except Exception:
+        el.evaluate("(e, v) => { if (e.checked !== v) e.click(); }", value)
+
+
 def fill_page(page, tag):
     d = dialog(page)
     fields = d.evaluate(FIELDS_JS)
@@ -290,13 +299,13 @@ def fill_page(page, tag):
         if kind == "checkbox":
             for o in opts:
                 if re.search(r"\bfollow\b", o["opt"], re.I) and o["checked"]:
-                    inputs.nth(o["i"]).uncheck(force=True)
+                    set_checked(inputs.nth(o["i"]), False)
             if any(o["required"] for o in opts) and not any(o["checked"] for o in opts):
                 rule = answer_of(q)
                 i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))]) if rule else None
                 if i is None:
                     raise Skip(f"unknown question: {q[:200]}")
-                inputs.nth(opts[i]["i"]).check(force=True)
+                set_checked(inputs.nth(opts[i]["i"]), True)
                 QA_LOG.append((tag, q[:150], opts[i]["opt"]))
             continue
         if any(o["checked"] for o in opts) and not answer_of(q):
@@ -309,7 +318,7 @@ def fill_page(page, tag):
         i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))])
         if i is None:
             raise Skip(f"no matching option for {q[:120]!r} in {[o['opt'] for o in opts]}")
-        inputs.nth(opts[i]["i"]).check(force=True)
+        set_checked(inputs.nth(opts[i]["i"]), True)
         QA_LOG.append((tag, q[:150], opts[i]["opt"]))
 
 
@@ -425,6 +434,10 @@ def apply_job(page, job, tag):
     except Skip:
         discard(page)
         raise
+    except Exception as e:  # one odd form must not stop the whole run
+        shot(page, f"{tag}_error")
+        discard(page)
+        raise Skip(f"error: {str(e).splitlines()[0][:150]}")
 
 
 def main():
@@ -461,6 +474,10 @@ def main():
                         unknown.add(reason.split(": ", 1)[1])
                     if reason.startswith(final):
                         history[job["id"]] = history[job["key"]] = reason[:60]
+                    skipped.append((job, reason))
+                    print(f"skip: {job['title']} - {job['company']}: {reason}")
+                except Exception as e:  # odd page: skip this job, keep going
+                    reason = f"error: {str(e).splitlines()[0][:150]}"
                     skipped.append((job, reason))
                     print(f"skip: {job['title']} - {job['company']}: {reason}")
                 pause(3, 6)
