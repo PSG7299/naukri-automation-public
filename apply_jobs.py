@@ -377,8 +377,8 @@ def apply_job(page, job, tag):
     raise Skip("too many question steps")
 
 
-def write_report(applied, skipped, unknown):
-    lines = [f"## Naukri auto-apply: {len(applied)} applied" + (" (dry run)" if DRY_RUN else ""), ""]
+def write_report(applied, skipped, unknown, title="Naukri auto-apply"):
+    lines = [f"## {title}: {len(applied)} applied" + (" (dry run)" if DRY_RUN else ""), ""]
     if applied:
         lines += ["### Applied", ""] + [f"- [{j['title']} - {j['company']}]({j['url']}) (CV match {j.get('match', 0):.0%})" for j in applied] + [""]
     if QA_LOG:
