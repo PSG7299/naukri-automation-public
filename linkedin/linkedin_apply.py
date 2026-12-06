@@ -73,7 +73,7 @@ def open_browser(p, visible):
 
 def check_session(page):
     page.goto("https://www.linkedin.com/feed/", wait_until="domcontentloaded", timeout=60000)
-    pause(3, 5)
+    pause(1.5, 2.5)
     u = page.url
     if any(s in u for s in ("/login", "/checkpoint", "/authwall", "/uas/")):
         raise SessionExpired(
@@ -116,31 +116,47 @@ def parse_card(text):
     return {"title": title, "company": company, "loc": loc, "applied": applied}
 
 
+def job_key(info):
+    return f"{info['title'].lower()}|{info['company'].lower()}"
+
+
+def current_job_id(page):
+    return (parse_qs(urlparse(page.url).query).get("currentJobId") or [None])[0]
+
+
 def collect_jobs(page, history):
+    """Read all cards' text at once, filter on it, and click only the cards that
+    pass (clicking is how the new search page reveals the job id). Stops once
+    there are enough candidates."""
     jobs, seen = [], set(history)
+    want = LI["max_applications"] * LI.get("candidates_per_application", 3)
+    cards_sel = "main div[role=button][componentkey]"
     for s in LI["searches"]:
+        if len(jobs) >= want:
+            break
         page.goto(search_url(s), wait_until="domcontentloaded", timeout=60000)
-        pause(4, 6)
-        cards = page.locator("main div[role=button][componentkey]").filter(has_text=re.compile(r"\bago\b"))
-        n, kept, reasons = cards.count(), 0, {}
-        for i in range(min(n, 25)):
-            card = cards.nth(i)
-            try:
-                card.scroll_into_view_if_needed(timeout=5000)
-                info = parse_card(card.inner_text(timeout=5000))
-                card.click(timeout=5000)
-            except Exception:
+        try:
+            page.wait_for_selector(cards_sel, timeout=15000)
+        except Exception:
+            print(f"Search {s['keywords']!r}: no results")
+            continue
+        pause(0.8, 1.5)
+        cards = page.locator(cards_sel).filter(has_text=re.compile(r"\bago\b"))
+        texts = cards.evaluate_all("els => els.map(e => e.innerText)")
+        kept, reasons = 0, {}
+        for i, text in enumerate(texts[:25]):
+            if len(jobs) >= want:
+                break
+            info = parse_card(text)
+            if not info:
                 continue
-            time.sleep(random.uniform(1.0, 2.0))
-            jid = (parse_qs(urlparse(page.url).query).get("currentJobId") or [None])[0]
-            if not info or not jid or jid in seen:
-                continue
-            seen.add(jid)
-            info.update(id=jid, url=f"https://www.linkedin.com/jobs/view/{jid}/")
+            key = job_key(info)
             why = None
-            if info["applied"]:
+            if key in seen:
+                why = "seen"
+            elif info["applied"]:
                 why = "already applied"
-                history[jid] = why
+                history[key] = why
             elif not rx_any(CFG["title_include"], info["title"]):
                 why = "title"
             elif rx_any(CFG["title_exclude"], info["title"]):
@@ -149,14 +165,33 @@ def collect_jobs(page, history):
                 why = "company excluded"
             elif CFG.get("locations_ok") and not rx_any(CFG["locations_ok"], info["loc"]):
                 why = "location"
+            seen.add(key)
             if why:
                 reasons[why] = reasons.get(why, 0) + 1
-            else:
-                jobs.append(info)
-                kept += 1
-        print(f"Search {s['keywords']!r}{' (remote)' if s.get('remote') else ''}: {n} cards, "
+                continue
+            before = current_job_id(page)
+            try:
+                card = cards.nth(i)
+                card.scroll_into_view_if_needed(timeout=4000)
+                card.click(timeout=4000)
+            except Exception:
+                continue
+            jid = None
+            for _ in range(10):  # the URL updates within a second
+                time.sleep(0.25)
+                jid = current_job_id(page)
+                if jid and jid != before:
+                    break
+            if not jid or jid == before and i > 0 or jid in seen:
+                continue
+            seen.add(jid)
+            info.update(id=jid, key=key, url=f"https://www.linkedin.com/jobs/view/{jid}/")
+            jobs.append(info)
+            kept += 1
+            time.sleep(random.uniform(0.4, 0.9))
+        print(f"Search {s['keywords']!r}{' (remote)' if s.get('remote') else ''}: {len(texts)} cards, "
               f"{kept} kept, dropped: {reasons}")
-        pause()
+        pause(1.0, 2.0)
     return jobs
 
 
@@ -287,19 +322,25 @@ def button(page, rx):
     return dialog(page).locator("button").filter(has_text=re.compile(rx, re.I))
 
 
+def dialog_text(page):
+    try:
+        return dialog(page).inner_text(timeout=2000)
+    except Exception:
+        return ""
+
+
 def run_form(page, tag):
-    last = None
     for _ in range(12):
         fill_page(page, tag)
-        pause(1.0, 2.0)
+        pause(0.4, 0.9)
         submit = button(page, r"^\s*Submit application\s*$")
         if submit.count():
             if DRY_RUN:
                 shot(page, f"{tag}_ready_to_submit")
                 raise Skip("dry run: form filled, discarded before Submit")
             submit.first.click()
-            for _ in range(10):
-                time.sleep(1)
+            for _ in range(20):
+                time.sleep(0.5)
                 body = page.inner_text("body")
                 if re.search(r"application (was )?sent|you applied|applied \d|application submitted", body, re.I):
                     shot(page, f"{tag}_applied")
@@ -314,16 +355,22 @@ def run_form(page, tag):
         if not nxt.count():
             shot(page, f"{tag}_no_next")
             raise Skip("no Next/Review/Submit button")
-        fp = dialog(page).inner_text()
+        fp = dialog_text(page)
         nxt.first.click()
-        pause(1.5, 3.0)
+        advanced = False
+        for _ in range(16):  # wait (up to ~4 s) for the next page to render
+            time.sleep(0.25)
+            if dialog_text(page) != fp:
+                advanced = True
+                break
+        time.sleep(random.uniform(0.3, 0.7))
         err = form_errors(page)
         if err:
             shot(page, f"{tag}_form_error")
             raise Skip(f"form error: {err[:150]}")
-        if fp == last:
+        if not advanced:
+            shot(page, f"{tag}_stuck")
             raise Skip("form did not advance")
-        last = fp
     raise Skip("too many form pages")
 
 
@@ -334,7 +381,11 @@ def min_years(jd):
 
 def apply_job(page, job, tag):
     page.goto(job["url"], wait_until="domcontentloaded", timeout=60000)
-    pause(3, 5)
+    try:  # continue as soon as the job details are on screen
+        page.get_by_text("About the job").first.wait_for(timeout=12000)
+    except Exception:
+        pass
+    pause(0.6, 1.2)
     main = page.inner_text("main") if page.locator("main").count() else page.inner_text("body")
     if re.search(r"\bApplied \d+ \w+ ago\b|Application submitted", main):
         raise Skip("already applied")
@@ -351,9 +402,11 @@ def apply_job(page, job, tag):
     if score < CFG.get("min_match", 0.6):
         raise Skip(f"low CV match {score:.0%} < {CFG.get('min_match', 0.6):.0%} ({detail})")
     btn.first.click()
-    pause(2.5, 4)
-    if not page.locator("dialog[open]").count():
+    try:
+        page.locator("dialog[open]").first.wait_for(timeout=10000)
+    except Exception:
         raise Skip("Easy Apply form did not open")
+    pause(0.5, 1.0)
     try:
         run_form(page, tag)
     except Skip:
@@ -387,17 +440,17 @@ def main():
                 try:
                     apply_job(page, job, tag)
                     applied.append(job)
-                    history[job["id"]] = f"applied {time.strftime('%Y-%m-%d')}"
+                    history[job["id"]] = history[job["key"]] = f"applied {time.strftime('%Y-%m-%d')}"
                     print(f"APPLIED: {job['title']} - {job['company']}")
                 except Skip as e:
                     reason = str(e)
                     if reason.startswith("unknown question: "):
                         unknown.add(reason.split(": ", 1)[1])
                     if reason.startswith(final):
-                        history[job["id"]] = reason[:60]
+                        history[job["id"]] = history[job["key"]] = reason[:60]
                     skipped.append((job, reason))
                     print(f"skip: {job['title']} - {job['company']}: {reason}")
-                pause(6, 14)
+                pause(3, 6)
         except SessionExpired as e:
             print(f"FAILED: {e}", file=sys.stderr)
             code = 1
