@@ -401,7 +401,80 @@ def apply_job(page, job, tag):
     raise Skip("too many question steps")
 
 
+LOG_DIR = Path(os.environ.get("APPLIED_LOG_DIR", "applied-jobs"))
+IST = __import__("datetime").timezone(__import__("datetime").timedelta(hours=5, minutes=30), "IST")
+
+
+def log_applications(platform, applied, when=None, run_url=None):
+    """Append successful applications to applied-jobs/YYYY-MM.md (day-wise,
+    newest day first) and applied-jobs/all-applications.csv. The workflow
+    commits the folder afterwards, so it can be read on github.com from anywhere."""
+    import csv
+    import datetime as dt
+    if not applied:
+        return
+    when = when or dt.datetime.now(IST)
+    if run_url is None and os.environ.get("GITHUB_RUN_ID"):
+        run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+                   f"{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+    csv_path = LOG_DIR / "all-applications.csv"
+    new_file = not csv_path.exists()
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if new_file:
+            w.writerow(["date", "time_ist", "platform", "job_title", "company", "location", "cv_match", "job_link", "run_link"])
+        for j in applied:
+            w.writerow([when.strftime("%Y-%m-%d"), when.strftime("%H:%M"), platform, j.get("title", ""),
+                        j.get("company", ""), j.get("loc", ""), f"{j['match']:.0%}" if j.get("match") is not None else "",
+                        j.get("url", ""), run_url or ""])
+
+    md_path = LOG_DIR / f"{when:%Y-%m}.md"
+    day_head = f"## {when:%Y-%m-%d} ({when:%A})"
+    block = [f"### {platform}: {len(applied)} applied, run at {when:%H:%M} IST" + (f" ([run]({run_url}))" if run_url else ""), "",
+             "| # | Job | Company | Location | CV match |", "|---|---|---|---|---|"]
+    cell = lambda v: str(v or "").replace("|", "/")
+    for n, j in enumerate(applied, 1):
+        job = f"[{cell(j.get('title'))}]({j['url']})" if j.get("url") else cell(j.get("title"))
+        match = f"{j['match']:.0%}" if j.get("match") is not None else ""
+        block.append(f"| {n} | {job} | {cell(j.get('company'))} | {cell(j.get('loc'))} | {match} |")
+    block.append("")
+    text = md_path.read_text(encoding="utf-8") if md_path.exists() else f"# Jobs applied: {when:%B %Y}\n\nNewest day first. Written automatically by the apply workflows.\n\n"
+    if day_head in text:  # add this run at the top of today's section
+        i = text.index(day_head) + len(day_head) + 1
+        text = text[:i] + "\n" + "\n".join(block) + text[i:]
+    else:  # new day goes above older days
+        first = text.find("\n## ")
+        cut = first + 1 if first != -1 else len(text)
+        text = text[:cut] + day_head + "\n\n" + "\n".join(block) + "\n" + text[cut:]
+    md_path.write_text(text, encoding="utf-8")
+    print(f"Logged {len(applied)} application(s) to {md_path} and {csv_path}")
+
+
+def log_from_file(path):
+    """Workflow step: add a run's applications (saved by write_report) to the log."""
+    import datetime as dt
+    p = Path(path)
+    if not p.exists():
+        print("No applications to log.")
+        return
+    d = json.loads(p.read_text(encoding="utf-8"))
+    log_applications(d["platform"], d["jobs"], dt.datetime.fromisoformat(d["when"]), d.get("run_url"))
+
+
 def write_report(applied, skipped, unknown, title="Naukri auto-apply"):
+    if applied and not DRY_RUN:  # the workflow adds these to applied-jobs/ and commits it
+        import datetime as dt
+        run_url = None
+        if os.environ.get("GITHUB_RUN_ID"):
+            run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+                       f"{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+        keep = ("title", "company", "loc", "match", "url")
+        Path("applied-run.json").write_text(json.dumps({
+            "platform": "LinkedIn" if "LinkedIn" in title else "Naukri",
+            "when": dt.datetime.now(IST).isoformat(), "run_url": run_url,
+            "jobs": [{k: j.get(k) for k in keep} for j in applied]}), encoding="utf-8")
     lines = [f"## {title}: {len(applied)} applied" + (" (dry run)" if DRY_RUN else ""), ""]
     if applied:
         lines += ["### Applied", ""] + [f"- [{j['title']} - {j['company']}]({j['url']}) (CV match {j.get('match', 0):.0%})" for j in applied] + [""]
@@ -483,4 +556,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--log" in sys.argv:  # python apply_jobs.py --log applied-run.json
+        log_from_file(sys.argv[sys.argv.index("--log") + 1])
+    else:
+        main()

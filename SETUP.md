@@ -251,6 +251,17 @@ After that it applies by itself once a day after the 9:00 timer run.
 
 ---
 
+## Every job you've applied to
+
+After each run that applies to at least one job, the bot updates the
+**`applied-jobs/`** folder in your repo (open it on github.com or the GitHub
+app, from anywhere):
+
+- `applied-jobs/YYYY-MM.md`: one file per month, newest day first. For each run:
+  the time (IST), Naukri or LinkedIn, and the jobs with company, CV match and link.
+- `applied-jobs/all-applications.csv`: every application in one file. Opens in
+  Excel or Google Sheets.
+
 ## Read the daily report
 
 Actions tab, then **Apply to Naukri jobs** or **Apply to LinkedIn jobs (PC)**, the

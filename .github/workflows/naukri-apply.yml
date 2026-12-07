@@ -70,6 +70,8 @@ jobs:
     if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write   # commit the applied-jobs/ log
     env:
       STATE_KEY: ${{ secrets.NAUKRI_STATE_KEY }}
       CACHE_PREFIX: naukri-state-${{ vars.NAUKRI_SEED_VERSION }}-
@@ -134,6 +136,20 @@ jobs:
       - name: Remove plaintext session
         if: always()
         run: rm -f state.json
+
+      - name: Add applications to the applied-jobs log
+        if: always() && hashFiles('applied-run.json') != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do   # rebuild on the latest main if another run pushed first
+            git fetch -q origin main && git reset -q --hard origin/main
+            python naukri/apply_jobs.py --log applied-run.json
+            git add applied-jobs
+            git commit -q -m "Applied jobs log: Naukri $(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M') IST"
+            git push -q origin HEAD:main && break
+            sleep $((i * 5))
+          done
 
       - name: Upload report + screenshots
         if: always()

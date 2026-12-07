@@ -70,6 +70,8 @@ jobs:
     if: needs.guard.outputs.skip != 'true'
     runs-on: [self-hosted, Windows]
     timeout-minutes: 40
+    permissions:
+      contents: write   # commit the applied-jobs/ log
     steps:
       - uses: actions/checkout@v4
 
@@ -92,6 +94,24 @@ jobs:
         run: |
           & $env:VENV_PY linkedin/linkedin_apply.py
           exit $LASTEXITCODE
+
+      - name: Add applications to the applied-jobs log
+        if: always() && hashFiles('applied-run.json') != ''
+        shell: powershell
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $stamp = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId((Get-Date), "India Standard Time").ToString("yyyy-MM-dd HH:mm")
+          foreach ($i in 1..5) {   # rebuild on the latest main if another run pushed first
+            git fetch -q origin main; git reset -q --hard origin/main
+            & $env:VENV_PY naukri/apply_jobs.py --log applied-run.json
+            git add applied-jobs
+            git commit -q -m "Applied jobs log: LinkedIn $stamp IST"
+            git push -q origin HEAD:main
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Start-Sleep -Seconds (5 * $i)
+          }
+          exit 1
 
       - name: Upload report + screenshots
         if: always()
