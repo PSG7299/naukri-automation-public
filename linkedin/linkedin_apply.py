@@ -97,9 +97,25 @@ def login_mode():
 
 # ---------- finding jobs ----------
 
+def geo_ids():
+    """geo_id may hold several city ids, comma separated ("114806696,106164952")."""
+    return [g.strip() for g in str(LI.get("geo_id", "")).split(",") if g.strip()]
+
+
+def search_list():
+    """Each search once per city id (remote searches once, India-wide)."""
+    out = []
+    for s in LI["searches"]:
+        if s.get("remote"):
+            out.append(dict(s))
+        else:
+            out += [dict(s, geo=g) for g in geo_ids()]
+    return out
+
+
 def search_url(s):
     q = f"keywords={quote(s['keywords'])}&f_AL=true&f_TPR={LI.get('date_posted', 'r604800')}"
-    q += f"&geoId={INDIA_GEO}&f_WT=2" if s.get("remote") else f"&geoId={LI['geo_id']}"
+    q += f"&geoId={INDIA_GEO}&f_WT=2" if s.get("remote") else f"&geoId={s.get('geo') or geo_ids()[0]}"
     return f"https://www.linkedin.com/jobs/search/?{q}"
 
 
@@ -131,7 +147,7 @@ def collect_jobs(page, history):
     jobs, seen = [], set(history)
     want = LI["max_applications"] * LI.get("candidates_per_application", 3)
     cards_sel = "main div[role=button][componentkey]"
-    for s in LI["searches"]:
+    for s in search_list():
         if len(jobs) >= want:
             break
         page.goto(search_url(s), wait_until="domcontentloaded", timeout=60000)
@@ -202,7 +218,7 @@ def collect_jobs(page, history):
             jobs.append(info)
             kept += 1
             time.sleep(random.uniform(0.4, 0.9))
-        print(f"Search {s['keywords']!r}{' (remote)' if s.get('remote') else ''}: {len(texts)} cards, "
+        print(f"Search {s['keywords']!r}{' (remote)' if s.get('remote') else ' geo ' + s.get('geo', '')}: {len(texts)} cards, "
               f"{kept} kept, dropped: {reasons}")
         pause(1.0, 2.0)
     return jobs
