@@ -126,10 +126,34 @@ def update_headline(page):
             opened = True
             break
     if not opened:
+        # Newer profile design: no #lazyResumeHead. Find the "Resume headline"
+        # heading in the main content (not the Quick links menu) and the edit
+        # control (pencil icon / svg / img / button) right next to it.
+        opened = page.evaluate("""() => {
+            const heads = [...document.querySelectorAll('body *')].filter(e =>
+                e.childElementCount === 0 && /^\\s*resume headline\\s*$/i.test(e.textContent) &&
+                !e.closest('a, li, nav, [class*=quick], [class*=Quick]'));
+            const isEdit = c => c.matches('[class*=edit],[class*=Edit],[class*=pencil],[class*=Pencil],svg,img,i,button,[role=button]');
+            for (const h of heads) {
+                let p = h.parentElement;
+                for (let depth = 0; depth < 3 && p; depth++, p = p.parentElement) {
+                    const icon = [...p.querySelectorAll('*')].find(c => c !== h && !c.contains(h) && isEdit(c)
+                        && (c.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING));
+                    if (icon) { (icon.closest('button,[role=button],a,span,div') || icon).setAttribute('data-nk', 'headline-edit'); return true; }
+                }
+            }
+            return false;
+        }""")
+        if opened:
+            loc = page.locator("[data-nk='headline-edit']").first
+            loc.scroll_into_view_if_needed()
+            loc.click()
+    if not opened:
         raise RuntimeError("Could not find the Resume Headline edit icon.")
 
     box = page.locator(
-        "textarea#resumeHeadlineTxt, textarea[name='resumeHeadline'], .resumeHeadline textarea"
+        "textarea#resumeHeadlineTxt, textarea[name='resumeHeadline'], .resumeHeadline textarea, "
+        "[role=dialog] textarea, form textarea, textarea:visible"
     ).first
     box.wait_for(state="visible", timeout=15000)
     text = box.input_value().rstrip()
@@ -142,7 +166,8 @@ def update_headline(page):
     # Click the Save button belonging to the headline editor, not some other form.
     save = page.locator("form:has(textarea#resumeHeadlineTxt) button[type='submit']")
     if not save.count():
-        save = page.locator("button:visible:has-text('Save')")
+        save = page.locator("form:has(textarea) button:visible:has-text('Save'), "
+                            "[role=dialog] button:visible:has-text('Save'), button:visible:has-text('Save')")
     save.first.click()
 
     # Confirm: editor closes and the new headline shows on the profile.
@@ -185,7 +210,17 @@ def main():
         page = ctx.new_page()
         try:
             ensure_session(page, email, password)
-            update_headline(page)
+            if state_out:  # save the login first: seeding must not depend on the headline step
+                save_session(ctx, state_out)
+            try:
+                update_headline(page)
+            except Exception as e:
+                if not INTERACTIVE:
+                    raise
+                shot(page, "error")
+                print(f"WARNING: login saved, but the headline refresh failed: {e}")
+                print("The cloud run will show whether it works there; screenshots are in the screenshots folder.")
+                return
             if state_out:
                 save_session(ctx, state_out)
             print("OK: profile refreshed.")
