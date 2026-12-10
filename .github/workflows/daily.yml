@@ -7,10 +7,9 @@ name: Daily runs
 #      its part is switched on.
 on:
   schedule:
-    # UTC. 03:30, 07:30, 12:30 UTC = 09:00, 13:00, 18:00 IST, plus backups.
+    # UTC. 03:30, 07:30, 12:30 UTC = 09:00, 13:00, 18:00 IST. Only a backup for
+    # the cron-job.org timer (GitHub's schedule is often late).
     - cron: "30 3,7,12 * * *"
-    - cron: "7 4,8,13 * * *"
-    - cron: "47 4,8,13 * * *"
   workflow_dispatch:
     inputs:
       source:

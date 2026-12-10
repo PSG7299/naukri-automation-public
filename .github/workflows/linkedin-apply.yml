@@ -58,7 +58,8 @@ jobs:
                 if [ "$ran" = "success" ]; then last=$created; break; fi
               fi
             done
-            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 72000 ]; then
+            # once per calendar day in India time (not "20 hours")
+            if [ -n "$last" ] && [ "$(TZ=IST-5:30 date -d "$last" +%F)" = "$(TZ=IST-5:30 date +%F)" ]; then
               skip=true
               echo "Already ran (or queued) today ($last); skipping."
             fi

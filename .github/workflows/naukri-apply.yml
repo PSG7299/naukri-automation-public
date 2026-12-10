@@ -3,13 +3,9 @@ run-name: ${{ inputs.dry_run && 'Dry run (no applying)' || 'Apply to Naukri jobs
 
 # Once a day: search Naukri for matching jobs (apply_config.json) and easy-apply
 # to up to 15. Same headed Chrome + saved session as the profile refresh.
+# Started by the "Daily runs" workflow (and the optional 9:30 cron-job.org
+# backup timer); the guard applies only once per IST day.
 on:
-  schedule:
-    # 10:30 IST, with backups at 12:00 and 14:30 IST in case GitHub drops a
-    # run; the guard makes sure only one of them applies each day.
-    - cron: "0 5 * * *"
-    - cron: "30 6 * * *"
-    - cron: "0 9 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -58,7 +54,8 @@ jobs:
               ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${row%%,*}/jobs" --jq '[.jobs[] | select(.name=="apply") | .conclusion][0] // ""')
               if [ "$ran" = "success" ]; then last=${row#*,}; break; fi
             done
-            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 72000 ]; then
+            # once per calendar day in India time (not "20 hours")
+            if [ -n "$last" ] && [ "$(TZ=IST-5:30 date -d "$last" +%F)" = "$(TZ=IST-5:30 date +%F)" ]; then
               skip=true
               echo "Already applied today ($last); skipping."
             fi
@@ -146,7 +143,7 @@ jobs:
             git fetch -q origin main && git reset -q --hard origin/main
             python naukri/apply_jobs.py --log applied-run.json
             git add applied-jobs
-            git commit -q -m "Applied jobs log: Naukri $(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M') IST"
+            git commit -q -m "Applied jobs log: Naukri $(TZ=IST-5:30 date '+%Y-%m-%d %H:%M') IST"
             git push -q origin HEAD:main && break
             sleep $((i * 5))
           done
