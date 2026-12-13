@@ -25,7 +25,7 @@ jobs:
       - name: Install pinned dependencies
         run: |
           pip install -r requirements-dev.txt
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chrome   # same browser as the real runs
 
       - name: Python syntax
         run: python -m compileall -q -x '(\.venv|node_modules)' .
@@ -51,6 +51,4 @@ jobs:
           python -c "import glob, yaml; [yaml.safe_load(open(f, encoding='utf-8')) for f in glob.glob('.github/workflows/*.yml')]; print('workflows parse')"
 
       - name: Tests (offline)
-        env:
-          BROWSER_CHANNEL: ""   # Playwright's bundled Chromium for the mock-page tests
         run: python -m pytest tests -q
