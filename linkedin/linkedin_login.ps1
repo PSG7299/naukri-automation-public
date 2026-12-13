@@ -10,7 +10,8 @@ if (-not (Test-Path "$venv\Scripts\python.exe")) {
     python -m venv $venv
     & "$venv\Scripts\python.exe" -m pip install -q --upgrade pip
 }
-& "$venv\Scripts\python.exe" -m pip install -q --only-binary=:all: playwright
+$req = @("$PSScriptRoot\requirements.txt", "$PSScriptRoot\..\requirements.txt") | Where-Object { Test-Path $_ } | Select-Object -First 1
+& "$venv\Scripts\python.exe" -m pip install -q --only-binary=:all: -r $req
 
 & "$venv\Scripts\python.exe" linkedin_apply.py --login
 exit $LASTEXITCODE

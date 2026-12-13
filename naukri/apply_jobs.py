@@ -28,12 +28,13 @@ from playwright.sync_api import sync_playwright
 
 from update_naukri import INTERACTIVE, SHOTS, check_blocked, ensure_session, save_session, shot
 
-def load_config():
+def load_config(here=None):
     """One file (APPLY_CONFIG or apply_config.json next to this script), or the
-    template layout: profile.json (shared) + naukri/naukri.json + linkedin/linkedin.json."""
-    here = Path(__file__).resolve().parent
+    template layout: profile.json (shared) + naukri/naukri.json + linkedin/linkedin.json.
+    `here` = the folder holding this script (tests pass another one)."""
+    here = Path(here or Path(__file__).resolve().parent)
     read = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
-    if os.environ.get("APPLY_CONFIG"):
+    if os.environ.get("APPLY_CONFIG") and here == Path(__file__).resolve().parent:
         return read(os.environ["APPLY_CONFIG"])
     if (here / "apply_config.json").is_file():
         return read(here / "apply_config.json")
@@ -175,7 +176,8 @@ def collect_jobs(page, history):
 def find_answer(question):
     q = question.lower()
     # "How many years of experience (in X)?" -> a number, before the yes/no rules.
-    if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years", q):
+    if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years"
+                 r"|\b(total|overall) (work |professional |it )?experience\b", q):
         skill_part = re.search(r"\b(in|with|on|using|of working)\b (?!years)(.+)", q)
         if skill_part:
             for pat, yrs in CFG["skill_years"].items():

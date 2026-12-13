@@ -17,7 +17,8 @@ $venv = Join-Path $PSScriptRoot ".venv"
 if (-not (Test-Path "$venv\Scripts\python.exe")) {
     python -m venv $venv
     & "$venv\Scripts\python.exe" -m pip install -q --upgrade pip
-    & "$venv\Scripts\python.exe" -m pip install -q --only-binary=:all: playwright
+    $req = @("$PSScriptRoot\requirements.txt", "$PSScriptRoot\..\requirements.txt") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    & "$venv\Scripts\python.exe" -m pip install -q --only-binary=:all: -r $req
 }
 
 if (-not $env:NAUKRI_EMAIL) { $env:NAUKRI_EMAIL = Read-Host "Naukri email" }

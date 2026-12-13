@@ -68,7 +68,7 @@ jobs:
           python-version: "3.12"
       - name: Install Playwright + Chrome + Xvfb
         run: |
-          pip install playwright
+          pip install -r requirements.txt
           playwright install --with-deps chrome
           sudo apt-get install -y xvfb
 
