@@ -16,6 +16,10 @@ on:
         description: "manual or timer"
         required: false
         default: manual
+      diagnose:
+        description: "Diagnose only: find the Resume Headline and open/close its editor, save nothing"
+        type: boolean
+        default: false
 
 concurrency:
   group: naukri-refresh
@@ -94,6 +98,7 @@ jobs:
           NAUKRI_PASSWORD: ${{ secrets.NAUKRI_PASSWORD }}
           NAUKRI_STATE_IN: state.json
           NAUKRI_STATE_OUT: state.json
+          DIAGNOSE: ${{ inputs.diagnose && '1' || '0' }}
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python naukri/update_naukri.py
 
       - name: Encrypt refreshed session

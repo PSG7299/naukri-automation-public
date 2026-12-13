@@ -292,6 +292,9 @@ latest run, **Summary**. It lists:
 |---|---|
 | Naukri run red: "Naukri asked for an OTP ... Re-seed it" | Saved login expired. Run step A2 again. |
 | Naukri run red: "Access Denied" | Naukri's bot protection. Try once more later; if it keeps happening, tell whoever shared this. |
+| Naukri run red: "Could not find the Resume Headline edit icon" | Actions → **Daily runs** → Run workflow, tick **Diagnose only**. It finds the headline and opens/closes its editor without saving; the run's **screenshots** artifact has `diagnose.json` and pictures. Send those to whoever shared this. |
+| Naukri run red: "Your Resume Headline is empty" | Add a Resume Headline on your Naukri profile once. The bot only adds/removes a full stop at its end. |
+| Naukri run red: "Naukri is asking for verification (OTP/CAPTCHA)" | Do step A2 again and type the code yourself. The bot never tries to get past these checks. |
 | You changed your Naukri password | `gh secret set NAUKRI_PASSWORD`, then step A2 again. |
 | LinkedIn run red: "LinkedIn is not signed in" | Run step B2 again. |
 | LinkedIn run stuck as **Queued** | The PC or runner is off. Turn the PC on and sign in; the runner starts within 15 minutes. |

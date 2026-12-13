@@ -1,5 +1,12 @@
-# One-off local run of update_naukri.py. Credentials are prompted, kept only
-# in this process's environment, and never written to disk.
+# Local run of update_naukri.py on this PC, in a visible Chrome window.
+# Uses the bot's own Chrome profile (%LOCALAPPDATA%\naukri-bot\naukri-profile),
+# so the Naukri login is remembered: the first time, type the OTP in the
+# Chrome window if Naukri asks; later runs (and the "PC fallback" workflow)
+# reuse that login. Credentials are prompted, kept only in this process's
+# environment, and never written to disk.
+#   .\run_local.ps1            refresh the headline
+#   .\run_local.ps1 -Diagnose  find the headline and open/close its editor, save nothing
+param([switch]$Diagnose)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -16,6 +23,9 @@ if (-not $env:NAUKRI_PASSWORD) {
     $env:NAUKRI_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
         [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
 }
+$env:NAUKRI_PROFILE_DIR = Join-Path $env:LOCALAPPDATA "naukri-bot\naukri-profile"
+$env:INTERACTIVE = "1"
+if ($Diagnose) { $env:DIAGNOSE = "1" }
 
 & "$venv\Scripts\python.exe" update_naukri.py
 exit $LASTEXITCODE

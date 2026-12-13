@@ -339,12 +339,19 @@ def fill_page(page, tag):
 
 
 def form_errors(page):
+    """Text of real validation errors only (alert/error elements, invalid fields),
+    not question labels such as 'Please select your age bracket (Optional)'."""
     try:
-        txt = dialog(page).inner_text(timeout=3000)
+        return dialog(page).evaluate("""d => {
+            const vis = e => !!(e.offsetParent || e.getClientRects().length);
+            const errs = [...d.querySelectorAll('[role=alert], [class*=error], [class*=Error], [id*=error]')]
+                .filter(vis).map(e => e.innerText.trim()).filter(t => t && t.length < 200);
+            const invalid = [...d.querySelectorAll('[aria-invalid=true]')].filter(vis);
+            if (!errs.length && invalid.length) errs.push('a required field is not filled');
+            return errs.join(' | ');
+        }""") or ""
     except Exception:
         return ""
-    m = re.search(r"(Invalid input|Please (enter|make|select)[^\n]*|Enter a (valid|whole)[^\n]*|[^\n]*is required)", txt)
-    return m.group(0) if m else ""
 
 
 def discard(page):
