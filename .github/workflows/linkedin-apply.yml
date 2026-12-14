@@ -108,7 +108,7 @@ jobs:
             git fetch -q origin main; git reset -q --hard origin/main
             if (Test-Path applied-run.json) { & $env:VENV_PY naukri/apply_jobs.py --log applied-run.json }
             if (Test-Path run-record.json) { & $env:VENV_PY naukri/runlog.py --add run-record.json }
-            git add applied-jobs run-logs
+            git add -- @('applied-jobs', 'run-logs' | Where-Object { Test-Path $_ })
             git diff --cached --quiet
             if ($LASTEXITCODE -eq 0) { exit 0 }
             git commit -q -m "Run log: LinkedIn apply $stamp IST"
