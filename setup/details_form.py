@@ -263,7 +263,8 @@ def clean(kind, raw_value):
         if w and w[0].strip(".,") in NO:
             return "No", notes
         if w and w[0].strip(".,") in YES:
-            return "Yes" + s[len(s.split()[0]):], notes
+            rest = s[re.match(r"\s*\w+", s).end():].strip()
+            return "Yes" + (", " + rest.lstrip(",;:- ") if rest.lstrip(",;:- ") else ""), notes
         return s[:1].upper() + s[1:], notes
     if kind == "companies":
         return ", ".join(nice_case(c) for c in split_list(s)), notes
@@ -322,11 +323,11 @@ def clean(kind, raw_value):
                     notes.append(f"'{item}': LinkedIn searches the city in 'LinkedIn city id', so the city was dropped")
                 out.append(kw)
         return ", ".join(out), notes
-    if kind == "geoid":
-        m = re.search(r"geoid=(\d+)", s, re.I) or re.fullmatch(r"(\d{5,})", s)
-        if not m:
+    if kind == "geoid":  # one city id, or several separated by commas
+        ids = re.findall(r"geoid=(\d+)", s, re.I) or re.findall(r"\b(\d{5,})\b", s)
+        if not ids:
             raise FormError("paste the number after geoId= (or the whole LinkedIn jobs address)")
-        return m.group(1), notes
+        return ",".join(dict.fromkeys(ids)), notes
     if kind == "int15":
         x = int(number(s, "a number from 1 to 5"))
         if not 1 <= x <= 5:
@@ -460,9 +461,17 @@ def collect(cfg):
     return col.items
 
 
+def shown_parts(cfg):
+    """On/off switches the config has (the one-file layout switches parts in its workflows instead)."""
+    return [(part, key, label) for part, key, label in PARTS if key in cfg[part]]
+
+
 def form_text(cfg):
-    lines = [HEADER, "== Which parts to use ==", "# yes / no"]
-    for part, key, label in PARTS:
+    lines = [HEADER]
+    parts = shown_parts(cfg)
+    if parts:
+        lines += ["== Which parts to use ==", "# yes / no"]
+    for part, key, label in parts:
         lines.append(f"{label}: {'yes' if cfg[part].get(key) else 'no'}")
     for typ, prompt, value in collect(cfg):
         if typ == "section":
@@ -636,7 +645,7 @@ def apply_form(path):
     prefill = {p: v for t, p, v in items if t == "field"}
     label_of = {p: FIELDS.get(p, (p, "text", ""))[0] for p in prefill}
     prompt_of = {l: p for p, l in label_of.items()}
-    part_labels = {label: (part, key) for part, key, label in PARTS}
+    part_labels = {label: (part, key) for part, key, label in shown_parts(cfg)}
     values, problems = parse_form(read_text(path), list(prompt_of) + list(part_labels))
 
     answers, fixes = {}, []

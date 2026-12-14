@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = {"profile": ROOT / "profile.json",
          "naukri": ROOT / "naukri" / "naukri.json",
          "linkedin": ROOT / "linkedin" / "linkedin.json"}
+# One-file layout (everything in apply_config.json, LinkedIn under "linkedin"):
+# the profile and Naukri settings are the top level of that file.
+FLAT_FILE = ROOT / "apply_config.json"
+FLAT = FLAT_FILE.exists() and not FILES["profile"].exists()
 MY_DIR = ROOT / "my-details"  # the form + your CV (never pushed to GitHub)
 FORM_FILE = MY_DIR / "MY-DETAILS.txt"
 # None: questions are asked in this window. Set by setup/details_form.py to take
@@ -28,7 +32,7 @@ SOURCE = None
 RULES = {
     "name": "name", "fixed": "fixed (ctc", "current_ctc": "current(ly)? .*(ctc",
     "expected": "expected .*(ctc", "notice": "notice period", "immediate": "immediate",
-    "serving": "serving notice", "location": "current(ly)? location", "relocate": "relocat",
+    "serving": ("serving notice", "serving (your |the )?notice", r"\bserving\b"), "location": "current(ly)? location", "relocate": "relocat",
     "wfo": "work from office", "total": "total (years of )?experience",
     "qualification": "highest (qualification", "gradyear": "graduation year",
     "cgpa": "cgpa", "linkedin": "linkedin", "company": "current (company",
@@ -39,25 +43,49 @@ RULES = {
 
 
 def load():
+    if FLAT:
+        c = json.loads(FLAT_FILE.read_text(encoding="utf-8"))
+        return {"profile": c, "naukri": c, "linkedin": c.setdefault("linkedin", {})}
     return {k: json.loads(p.read_text(encoding="utf-8")) for k, p in FILES.items()}
 
 
+def write_json(path, data):
+    """Write only if the content changed; keep the file's line endings."""
+    old = path.read_bytes().decode("utf-8") if path.exists() else None
+    if old is not None and json.loads(old) == data:
+        return False
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if old and "\r\n" in old:
+        text = text.replace("\n", "\r\n")
+    path.write_bytes(text.encode("utf-8"))
+    json.loads(path.read_text(encoding="utf-8"))  # must still parse
+    return True
+
+
 def save(cfg):
-    for k, p in FILES.items():
-        p.write_text(json.dumps(cfg[k], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        json.loads(p.read_text(encoding="utf-8"))  # must still parse
-    print("\nSaved profile.json, naukri/naukri.json, linkedin/linkedin.json")
+    if FLAT:
+        changed = [FLAT_FILE.name] if write_json(FLAT_FILE, cfg["profile"]) else []
+    else:
+        changed = [str(p.relative_to(p.parent.parent) if k != "profile" else p.name).replace("\\", "/")
+                   for k, p in FILES.items() if write_json(p, cfg[k])]
+    print("\nSaved " + ", ".join(changed) if changed else "\nNo changes to the settings files.")
     if FORM_FILE.exists():  # keep the form in step with the JSON
         import details_form
         details_form.write_form(cfg, FORM_FILE)
 
 
+def rules(cfg, key):
+    frags = RULES[key] if isinstance(RULES[key], tuple) else (RULES[key],)
+    return [r for r in cfg["profile"]["answers"]
+            if any(f in r["match"][0] for f in frags) and not r.get("_ex_company") and not r.get("_question")]
+
+
 def rule(cfg, key):
-    frag = RULES[key]
-    for r in cfg["profile"]["answers"]:
-        if frag in r["match"][0] and not r.get("_ex_company") and not r.get("_question"):
-            return r
-    raise KeyError(key)
+    hits = rules(cfg, key)
+    if not hits:
+        raise KeyError(key)
+    # 'ex-<company>' rules: the general one ('ex-anything else -> No') comes after specific ones
+    return hits[-1] if key == "exemp" else hits[0]
 
 
 def plain(pattern):
@@ -115,15 +143,19 @@ def yes_no(prompt, current=None):
 
 
 def set_text(cfg, key, text, choose=None):
-    r = rule(cfg, key)
-    r["text"] = text if text not in ("", None) else None
-    r["choose"] = choose if text not in ("", None) else None
+    text = text if text not in ("", None) else None
+    for r in (rules(cfg, key) if key == "serving" else [rule(cfg, key)]):
+        if r.get("text") == text:
+            continue  # unchanged: keep its options exactly as they are
+        r["text"] = text
+        r["choose"] = choose if text is not None else None
 
 
 def set_yes_no(cfg, key, prompt):
     r = rule(cfg, key)
     v = yes_no(prompt, r.get("text"))
-    r["text"], r["choose"] = (v, [v]) if v else (None, None)
+    if v != r.get("text"):
+        r["text"], r["choose"] = (v, [v]) if v else (None, None)
 
 
 def ex_employers(cfg):
@@ -146,7 +178,8 @@ def ex_employers(cfg):
                       rf"(worked|employed) (with|for|at|in) {name}.*(before|earlier|previously|ever)"],
             "text": f"Yes, ex-{c} employee", "choose": ["Yes"], "_ex_company": c})
     r = rule(cfg, "exemp")
-    r["text"], r["choose"] = "No", ["No"]
+    if r.get("text") != "No":
+        r["text"], r["choose"] = "No", ["No"]
 
 
 def lakh_choices(x):
@@ -202,7 +235,8 @@ def details(cfg):
     v = ask("Total experience in years", p.get("total_years_text"), "e.g. 3 or 4.5")
     if v:
         p["total_years_text"] = str(v)
-        p["my_years"] = float(v)
+        if p.get("my_years") != float(v):
+            p["my_years"] = float(v)
         set_text(cfg, "total", str(v), [str(v), f"{math.floor(float(v))}", f"{math.floor(float(v))}+"])
     v = ask("Current company", rule(cfg, "company")["text"])
     set_text(cfg, "company", v, [v] if v else None)
@@ -247,7 +281,8 @@ def details(cfg):
         set_text(cfg, "notice", None)
     set_yes_no(cfg, "immediate", "Can you join immediately?")
     v = ask("Serving notice? (No, or e.g. 'Yes, last working day 31/01/2027')", rule(cfg, "serving")["text"])
-    set_text(cfg, "serving", v)
+    yn = str(v or "").split(",")[0].strip().capitalize()
+    set_text(cfg, "serving", v, [yn] if yn in ("Yes", "No") else None)
 
     section("Preferences")
     set_yes_no(cfg, "relocate", "Willing to relocate?")
@@ -279,15 +314,14 @@ def details(cfg):
         p["skill_years"] = dict(sorted(sy.items(), key=lambda kv: -len(kv[0])))
 
     section("Which jobs")
-    v = ask("Words a job title must contain, comma separated", p.get("title_include"), "e.g. java, backend")
-    if v is not None:
-        p["title_include"] = [s.lower() for s in as_list(v)]
-    v = ask("Words that rule a job out, comma separated", p.get("title_exclude"))
-    if v is not None:
-        p["title_exclude"] = [s.lower() for s in as_list(v)]
-    v = ask("Cities you accept (add 'remote' for remote jobs)", p.get("locations_ok"))
-    if v is not None:
-        p["locations_ok"] = [s.lower() for s in as_list(v)]
+    # unchanged lists are kept as they are (they may hold regexes such as \\bhr\\b)
+    for key, prompt, hint in (("title_include", "Words a job title must contain, comma separated", "e.g. java, backend"),
+                              ("title_exclude", "Words that rule a job out, comma separated", ""),
+                              ("locations_ok", "Cities you accept (add 'remote' for remote jobs)", "")):
+        cur = p.get(key)
+        v = ask(prompt, cur, hint)
+        if v is not None and v is not cur and as_list(v) != cur:
+            p[key] = [s.lower() for s in as_list(v)]
 
     if SOURCE is not None or nk.get("enabled") or nk.get("refresh_enabled"):
         section("Naukri searches")
