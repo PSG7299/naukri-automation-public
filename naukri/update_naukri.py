@@ -42,11 +42,42 @@ SHOTS.mkdir(exist_ok=True)
 INTERACTIVE = os.environ.get("INTERACTIVE") == "1"
 
 
+SESSION = ""   # "reused" / "logged in" (for the run record)
+RETRIES = 0    # page loads that needed a retry
+
+
 class Blocked(RuntimeError):
     pass
 
 
+class Maintenance(RuntimeError):
+    """Naukri shows its 'We'll be back soon / upgrading our systems' page."""
+
+
+MAINTENANCE_RX = r"(we.ll be back soon|upgrading our systems|under (scheduled )?maintenance|site is down for maintenance)"
+
+
+def check_maintenance(page):
+    import re
+    try:
+        body = page.inner_text("body", timeout=5000)[:2000]
+    except Exception:
+        return
+    if re.search(MAINTENANCE_RX, body, re.I):
+        raise Maintenance("Naukri is down for maintenance ('We'll be back soon'). Skipped; the next run will try again.")
+
+
+# Screenshots can show the profile (name, phone, email, CTC) and are uploaded
+# as run artifacts. SCREENSHOTS = errors (default: only failure/diagnostic
+# pictures) | all (every step) | off (none).
+SCREENSHOT_MODE = (os.environ.get("SCREENSHOTS") or "errors").strip().lower()
+DIAGNOSTIC_SHOT = ("error", "diagnose", "stuck", "question", "unknown", "no_result", "form_error",
+                   "no_next", "after_submit", "too_many", "search_empty")
+
+
 def shot(page, name):
+    if SCREENSHOT_MODE == "off" or (SCREENSHOT_MODE != "all" and not any(k in name for k in DIAGNOSTIC_SHOT)):
+        return
     try:
         page.screenshot(path=str(SHOTS / f"{name}.png"), full_page=True)
     except Exception:
@@ -95,13 +126,17 @@ def login(page, email, password):
 
 def ensure_session(page, email, password):
     """Reuse the saved session if it's still valid, else log in."""
+    global SESSION
     goto(page, PROFILE_URL)
     page.wait_for_timeout(4000)
+    check_maintenance(page)
     check_verification(page)
     if "nlogin" in page.url or page.locator("input#passwordField").count():
+        SESSION = "logged in"
         print("No valid saved session; logging in.")
         login(page, email, password)
     else:
+        SESSION = "reused"
         print("Reused saved session (no login needed).")
 
 
@@ -194,6 +229,8 @@ def goto(page, url, tries=2):
         except Exception:
             if i == tries - 1:
                 raise
+            global RETRIES
+            RETRIES += 1
             print(f"Page load failed, retrying: {url}")
             page.wait_for_timeout(5000)
 
@@ -297,6 +334,7 @@ def write_state(result, **info):
 def open_profile(page):
     goto(page, PROFILE_URL)
     page.wait_for_timeout(4000)
+    check_maintenance(page)
     check_verification(page)
     if "nlogin" in page.url:
         raise RuntimeError("Redirected to login when opening profile; session not established.")
@@ -443,13 +481,16 @@ def main():
             ensure_session(page, email, password)
             if os.environ.get("DIAGNOSE") == "1":
                 diagnose(page)
+                state = _last_state()
+                record("refresh", "diagnose", session=SESSION, retries=RETRIES,
+                       detail=f"strategy {state.get('strategy', '?')}")
                 return
             if state_out:  # save the login first: seeding must not depend on the headline step
                 save_session(ctx, state_out)
             try:
                 update_headline(page)
             except Exception as e:
-                if not INTERACTIVE:
+                if not INTERACTIVE or isinstance(e, Maintenance):
                     raise
                 shot(page, "error")
                 print(f"WARNING: login saved, but the headline refresh failed: {e}")
@@ -457,18 +498,44 @@ def main():
                 return
             if state_out:
                 save_session(ctx, state_out)
+            state = _last_state()
+            record("refresh", "ok", session=SESSION, retries=RETRIES,
+                   detail=f"strategy {state.get('strategy')}, verified by {state.get('verified_by')}")
             print("OK: profile refreshed.")
+        except Maintenance as e:
+            shot(page, "error_maintenance")
+            write_state("skipped", reason="Naukri maintenance")
+            record("refresh", "skipped", session=SESSION, retries=RETRIES, detail=str(e))
+            print(f"SKIPPED: {e}")
         except Exception as e:
             shot(page, "error")
-            try:
-                body = page.inner_text("body")[:400].replace("\n", " | ")
-                print(f"DEBUG url={page.url} title={page.title()!r} body={body!r}")
+            try:  # url + title only: the page text can contain the user's phone, email and CTC
+                print(f"DEBUG url={page.url} title={page.title()!r}")
+                if os.environ.get("DEBUG_BODY") == "1":
+                    print("DEBUG body=" + repr(page.inner_text("body")[:400].replace("\n", " | ")))
             except Exception:
                 pass
+            record("refresh", "failed", session=SESSION, retries=RETRIES, detail=str(e).splitlines()[0])
             print(f"FAILED: {e}", file=sys.stderr)
             sys.exit(1)
         finally:
             browser.close()
+
+
+def _last_state():
+    try:
+        return json.loads((SHOTS / "refresh-state.json").read_text())
+    except Exception:
+        return {}
+
+
+def record(workflow, status, **fields):
+    """Run record for run-logs/ (see runlog.py); never breaks a run."""
+    try:
+        from runlog import write_record
+        write_record(workflow, status, **fields)
+    except Exception as e:
+        print(f"(could not write the run record: {e})")
 
 
 if __name__ == "__main__":

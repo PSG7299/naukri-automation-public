@@ -26,7 +26,11 @@ from urllib.parse import quote
 
 from playwright.sync_api import sync_playwright
 
-from update_naukri import INTERACTIVE, SHOTS, check_blocked, ensure_session, save_session, shot
+import update_naukri  # noqa: E402  (session state for the run record)
+from update_naukri import (INTERACTIVE, SHOTS, Maintenance, check_blocked, check_maintenance,  # noqa: E402
+                           ensure_session, record, save_session, shot)
+
+FOUND = 0  # job cards seen in search results (run record)
 
 def load_config(here=None):
     """One file (APPLY_CONFIG or apply_config.json next to this script), or the
@@ -127,6 +131,7 @@ def collect_jobs(page, history):
         try:
             page.wait_for_selector(".srp-jobtuple-wrapper", timeout=15000)
         except Exception:
+            check_maintenance(page)
             print(f"No results for {s['keyword']!r} {s.get('location', '')!r}")
             continue
         cards = page.eval_on_selector_all(
@@ -141,6 +146,8 @@ def collect_jobs(page, history):
                 posted: e.querySelector('.job-post-day, [class*=post-day]')?.textContent.trim() || ''
             }))""",
         )
+        global FOUND
+        FOUND += len(cards)
         kept, reasons = 0, {}
         for c in cards:
             if not c["id"] or c["id"] in seen or not c["url"]:
@@ -265,6 +272,8 @@ def pick(options, wanted):
 
 
 def dump_drawer(page, name):
+    if update_naukri.SCREENSHOT_MODE == "off":
+        return
     try:
         html = page.eval_on_selector(DRAWER, "e => e.outerHTML")
         (SHOTS / f"{name}.html").write_text(html, encoding="utf-8")
@@ -545,16 +554,37 @@ def main():
                 pause(4, 9)
             if state_out:
                 save_session(ctx, state_out)
+        except Maintenance as e:
+            HISTORY.write_text(json.dumps(history), encoding="utf-8")
+            print(f"SKIPPED: {e}")
+            record_apply("naukri-apply", "skipped", FOUND, None, applied, skipped, unknown, str(e))
+            write_report(applied, skipped, unknown)
+            return
         except Exception as e:
             HISTORY.write_text(json.dumps(history), encoding="utf-8")
             shot(page, "error")
             print(f"FAILED: {e}", file=sys.stderr)
+            record_apply("naukri-apply", "failed", FOUND, None, applied, skipped, unknown, str(e).splitlines()[0])
             write_report(applied, skipped, unknown)
             sys.exit(1)
         finally:
             browser.close()
     HISTORY.write_text(json.dumps(history), encoding="utf-8")
+    record_apply("naukri-apply", "dry-run" if DRY_RUN else "ok", FOUND, len(jobs), applied, skipped, unknown)
     write_report(applied, skipped, unknown)
+
+
+def skip_summary(skipped, top=4):
+    """'low CV match ×5, company-site apply ×3, ...' from the skip reasons."""
+    from collections import Counter
+    c = Counter(re.split(r"\s*[\d(:%<]", r, maxsplit=1)[0].strip() or r[:25] for _, r in skipped)
+    return ", ".join(f"{k} ×{v}" for k, v in c.most_common(top))
+
+
+def record_apply(workflow, status, found, matched, applied, skipped, unknown, detail=None, session=None):
+    record(workflow, status, session=session or update_naukri.SESSION or "reused", found=found, matched=matched,
+           applied=len(applied), skipped=len(skipped), unknown_questions=len(unknown),
+           retries=update_naukri.RETRIES, detail=detail or skip_summary(skipped))
 
 
 if __name__ == "__main__":

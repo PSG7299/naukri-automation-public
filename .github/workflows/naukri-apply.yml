@@ -109,6 +109,7 @@ jobs:
         env:
           NAUKRI_EMAIL: ${{ secrets.NAUKRI_EMAIL }}
           NAUKRI_PASSWORD: ${{ secrets.NAUKRI_PASSWORD }}
+          SCREENSHOTS: ${{ vars.SCREENSHOTS || 'errors' }}
           NAUKRI_STATE_IN: state.json
           NAUKRI_STATE_OUT: state.json
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
@@ -134,16 +135,18 @@ jobs:
         if: always()
         run: rm -f state.json
 
-      - name: Add applications to the applied-jobs log
-        if: always() && hashFiles('applied-run.json') != ''
+      - name: Save run log (applied-jobs/, run-logs/)
+        if: always() && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4 5; do   # rebuild on the latest main if another run pushed first
             git fetch -q origin main && git reset -q --hard origin/main
-            python naukri/apply_jobs.py --log applied-run.json
-            git add applied-jobs
-            git commit -q -m "Applied jobs log: Naukri $(TZ=IST-5:30 date '+%Y-%m-%d %H:%M') IST"
+            if [ -f applied-run.json ]; then python naukri/apply_jobs.py --log applied-run.json; fi
+            if [ -f run-record.json ]; then python naukri/runlog.py --add run-record.json; fi
+            git add applied-jobs run-logs
+            git diff --cached --quiet && break   # nothing new to save
+            git commit -q -m "Run log: Naukri apply $(TZ=IST-5:30 date '+%Y-%m-%d %H:%M') IST"
             git push -q origin HEAD:main && break
             sleep $((i * 5))
           done

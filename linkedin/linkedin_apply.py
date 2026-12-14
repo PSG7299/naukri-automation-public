@@ -35,7 +35,9 @@ for _p in (_here, _here.parent / "naukri"):
         break
 
 import apply_jobs as aj  # noqa: E402
-from apply_jobs import CFG, QA_LOG, Skip, find_answer, pick, rx_any, score_skills, write_report
+from apply_jobs import CFG, QA_LOG, Skip, find_answer, pick, record_apply, rx_any, score_skills, write_report  # noqa: E402
+
+FOUND = 0  # job cards seen in search results (run record)
 from update_naukri import SHOTS, shot
 
 LI = CFG["linkedin"]
@@ -172,6 +174,8 @@ def collect_jobs(page, history):
         }""", cards_sel)
         time.sleep(random.uniform(0.4, 0.8))
         texts = cards.evaluate_all("els => els.map(e => e.innerText)")
+        global FOUND
+        FOUND += len(texts)
         kept, reasons = 0, {}
         for i, text in enumerate(texts[:25]):
             if len(jobs) >= want:
@@ -475,7 +479,7 @@ def main():
         history = {}
     final = ("already applied", "no Easy Apply", "low CV match", "needs ")
     applied, skipped, unknown = [], [], set()
-    code = 0
+    code, jobs, status, detail, session = 0, [], "ok", None, "reused"
     with sync_playwright() as p:
         ctx, page = open_browser(p, visible=os.environ.get("INTERACTIVE") == "1")
         try:
@@ -506,15 +510,21 @@ def main():
                 pause(3, 6)
         except SessionExpired as e:
             print(f"FAILED: {e}", file=sys.stderr)
-            code = 1
+            code, status, detail, session = 1, "failed", str(e), "signed out"
         except Exception as e:
             shot(page, "li_error")
             print(f"FAILED: {e}", file=sys.stderr)
-            code = 1
+            code, status, detail = 1, "failed", str(e).splitlines()[0]
         finally:
             HISTORY.parent.mkdir(parents=True, exist_ok=True)
             HISTORY.write_text(json.dumps(history), encoding="utf-8")
             ctx.close()
+    if status == "ok" and DRY_RUN:
+        status = "dry-run"
+    if status == "ok" and FOUND == 0:  # LinkedIn markup changed, or searches return nothing
+        status, detail = "failed", "0 job cards found in all searches (LinkedIn page changed?)"
+        code = 1
+    record_apply("linkedin-apply", status, FOUND, len(jobs), applied, skipped, unknown, detail, session=session)
     write_report(applied, skipped, unknown, title="LinkedIn Easy Apply")
     sys.exit(code)
 

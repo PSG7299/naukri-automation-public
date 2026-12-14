@@ -6,6 +6,7 @@ on:
   push:
     paths-ignore:
       - "applied-jobs/**"
+      - "run-logs/**"
       - "**.md"
   pull_request:
   workflow_dispatch:

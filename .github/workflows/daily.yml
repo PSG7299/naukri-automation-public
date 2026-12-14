@@ -41,7 +41,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           skip=false
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
+          hour=$(TZ=IST-5:30 date +%-H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" -lt 7 ]; then
+            # GitHub's schedule can fire many hours late; never run in the night
+            skip=true
+            echo "GitHub's backup schedule fired late, at ${hour}:xx IST (night); skipping."
+          elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
             last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow daily.yml \
                      --status success --limit 10 --json databaseId,createdAt \
                      --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | .createdAt][0] // empty")
@@ -58,6 +63,8 @@ jobs:
     if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.refresh == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write   # commit run-logs/
     env:
       STATE_KEY: ${{ secrets.NAUKRI_STATE_KEY }}
       CACHE_PREFIX: naukri-state-${{ vars.NAUKRI_SEED_VERSION }}-
@@ -96,6 +103,7 @@ jobs:
         env:
           NAUKRI_EMAIL: ${{ secrets.NAUKRI_EMAIL }}
           NAUKRI_PASSWORD: ${{ secrets.NAUKRI_PASSWORD }}
+          SCREENSHOTS: ${{ vars.SCREENSHOTS || 'errors' }}
           NAUKRI_STATE_IN: state.json
           NAUKRI_STATE_OUT: state.json
           DIAGNOSE: ${{ inputs.diagnose && '1' || '0' }}
@@ -113,6 +121,22 @@ jobs:
       - name: Remove plaintext session
         if: always()
         run: rm -f state.json
+
+      - name: Save run log (applied-jobs/, run-logs/)
+        if: always() && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do   # rebuild on the latest main if another run pushed first
+            git fetch -q origin main && git reset -q --hard origin/main
+            if [ -f applied-run.json ]; then python naukri/apply_jobs.py --log applied-run.json; fi
+            if [ -f run-record.json ]; then python naukri/runlog.py --add run-record.json; fi
+            git add applied-jobs run-logs
+            git diff --cached --quiet && break   # nothing new to save
+            git commit -q -m "Run log: refresh $(TZ=IST-5:30 date '+%Y-%m-%d %H:%M') IST"
+            git push -q origin HEAD:main && break
+            sleep $((i * 5))
+          done
 
       - name: Upload screenshots
         if: always()
@@ -134,5 +158,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          h=$(TZ=IST-5:30 date +%-H)
+          if [ "$h" -lt 7 ]; then echo "Night run (${h}:xx IST): applications wait for the morning."; exit 0; fi
           gh workflow run naukri-apply.yml --repo "$GITHUB_REPOSITORY" --ref main -f source=timer || true
           gh workflow run linkedin-apply.yml --repo "$GITHUB_REPOSITORY" --ref main -f source=timer || true

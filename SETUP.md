@@ -262,6 +262,20 @@ app, from anywhere):
 - `applied-jobs/all-applications.csv`: every application in one file. Opens in
   Excel or Google Sheets.
 
+## Daily summary: did everything work?
+
+Open **`run-logs/summary.md`** in your repo (github.com or the GitHub app). One row
+per day: profile refreshes that worked, and for Naukri and LinkedIn the jobs
+**found → matched → applied**, plus any problems (failures, Naukri maintenance,
+unanswered questions). Every single run is in `run-logs/runs.csv`. These hold
+counts and short messages only, never your answers or profile details.
+
+**Screenshots:** failed runs keep pictures in the run's artifact to help find the
+cause. They can show your profile, so by default only failure pictures are kept.
+To change it: repo **Settings → Secrets and variables → Actions → Variables →
+New repository variable**, name `SCREENSHOTS`, value `off` (none) or `all`
+(every step).
+
 ## Read the daily report
 
 Actions tab, then **Apply to Naukri jobs** or **Apply to LinkedIn jobs (PC)**, the
