@@ -41,7 +41,8 @@ def test_summary_rows_per_day(logdir):
     add("naukri-apply", "ok", "2026-12-14", "09:01", found=120, matched=9, applied=4, skipped=5)
     add("linkedin-apply", "ok", "2026-12-14", "09:02", found=60, matched=5, applied=3, skipped=2,
         unknown_questions=1)
-    add("naukri-apply", "dry-run", "2026-12-14", "11:00", found=99, matched=99, applied=0)  # not counted
+    add("naukri-apply", "dry-run", "2026-12-14", "11:00", found=99, matched=99, applied=0,
+        unknown_questions=3)  # dry runs don't count
     add("refresh", "failed", "2026-12-13", "18:00", detail="Could not find the Resume Headline edit icon")
     rows = list(csv.DictReader(open(logdir / "run-logs" / "runs.csv", encoding="utf-8")))
     assert len(rows) == 6
@@ -62,6 +63,13 @@ def test_skip_summary():
     skipped = [({}, "low CV match 45% < 60% (...)"), ({}, "low CV match 50% < 60% (...)"),
                ({}, "company-site apply"), ({}, "unknown question: What is your NP?")]
     assert aj.skip_summary(skipped) == "low CV match ×2, company-site apply ×1, unknown question ×1"
+    long = [({}, "no matching option for 'Is your current Employer a Partner of Avaloq? Here is the list'")]
+    assert aj.skip_summary(long) == "no matching option for ×1"
+
+
+def test_duration_counts_from_script_start(logdir, monkeypatch):
+    monkeypatch.setattr(runlog, "STARTED", runlog.time.time() - 42)
+    assert runlog.write_record("refresh", "ok")["duration_s"] >= 42
 
 
 @pytest.fixture(scope="module")

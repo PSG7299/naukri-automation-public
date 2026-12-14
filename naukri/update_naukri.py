@@ -35,6 +35,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+import runlog  # imported first thing: its clock gives the run's start time and duration
+
 LOGIN_URL = "https://www.naukri.com/nlogin/login"
 PROFILE_URL = "https://www.naukri.com/mnjuser/profile"
 SHOTS = Path("screenshots")
@@ -532,8 +534,7 @@ def _last_state():
 def record(workflow, status, **fields):
     """Run record for run-logs/ (see runlog.py); never breaks a run."""
     try:
-        from runlog import write_record
-        write_record(workflow, status, **fields)
+        runlog.write_record(workflow, status, **fields)
     except Exception as e:
         print(f"(could not write the run record: {e})")
 

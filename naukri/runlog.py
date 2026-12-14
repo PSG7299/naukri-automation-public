@@ -109,7 +109,7 @@ def build_summary(days=14):
         for r in rs:
             if r["status"] in ("failed", "skipped"):
                 problems.append(f"{LABELS.get(r['workflow'], r['workflow'])} {r['time_ist']} {r['status']}: {r['detail'][:80]}")
-        uq = sum(_n(r["unknown_questions"]) for r in rs)
+        uq = sum(_n(r["unknown_questions"]) for r in rs if r["status"] in ("ok", "failed"))
         if uq:
             problems.append(f"{uq} unanswered question(s) (see the apply run Summary)")
         lines.append(f"| {day} | {ref_txt} | {apply_txt('naukri-apply')} | {apply_txt('linkedin-apply')} | "

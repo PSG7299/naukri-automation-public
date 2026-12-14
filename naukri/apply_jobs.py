@@ -577,7 +577,8 @@ def main():
 def skip_summary(skipped, top=4):
     """'low CV match ×5, company-site apply ×3, ...' from the skip reasons."""
     from collections import Counter
-    c = Counter(re.split(r"\s*[\d(:%<]", r, maxsplit=1)[0].strip() or r[:25] for _, r in skipped)
+    c = Counter(" ".join((re.split(r"\s*[\d(:%<'\"]", r, maxsplit=1)[0].strip() or r).split()[:4])
+                for _, r in skipped)
     return ", ".join(f"{k} ×{v}" for k, v in c.most_common(top))
 
 
