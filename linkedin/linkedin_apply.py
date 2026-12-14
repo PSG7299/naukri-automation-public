@@ -48,6 +48,23 @@ BASE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "naukri-bot"
 PROFILE = Path(os.environ.get("LINKEDIN_PROFILE_DIR", str(BASE / "linkedin-profile")))
 HISTORY = Path(os.environ.get("LINKEDIN_HISTORY", str(BASE / "linkedin_history.json")))
 INDIA_GEO = "102713980"
+RESUME_ERR = re.compile(r"resume|\bcv\b|upload", re.I)
+
+
+def cv_file():
+    """CV for 'please upload your resume' steps: $CV_FILE, else the newest
+    PDF/Word file in my-details/ (next to this file, or one folder up in the
+    template). It stays on this PC; my-details/ is in .gitignore."""
+    env = os.environ.get("CV_FILE")
+    if env and Path(env).is_file():
+        return Path(env)
+    for folder in (_here / "my-details", _here.parent / "my-details"):
+        if folder.is_dir():
+            files = [f for f in folder.iterdir()
+                     if f.suffix.lower() in (".pdf", ".docx") and not f.name.startswith("~$")]
+            if files:
+                return max(files, key=lambda f: f.stat().st_mtime)
+    return None
 
 
 def pause(a=2.5, b=6.0):
@@ -378,7 +395,32 @@ def dialog_text(page):
         return ""
 
 
+def upload_cv(page, tag):
+    """Only called when LinkedIn says a resume is missing: put the CV into the
+    form's file box (the one labelled resume/CV if there are several)."""
+    cv = cv_file()
+    boxes = dialog(page).locator("input[type=file]")
+    if not cv or not boxes.count():
+        return False
+    if DRY_RUN:
+        raise Skip(f"dry run: would upload {cv.name} (LinkedIn keeps uploaded resumes, so not in a dry run)")
+    pick_i = 0
+    for i in range(boxes.count()):
+        near = boxes.nth(i).evaluate("e => (e.id + ' ' + e.name + ' ' + (e.closest('div')?.innerText || '')).slice(0, 300)")
+        if re.search(r"resume|\bcv\b", near, re.I):
+            pick_i = i
+            break
+    boxes.nth(pick_i).set_input_files(str(cv))
+    for _ in range(20):  # wait for LinkedIn to take the file
+        time.sleep(0.5)
+        if cv.name.lower() in dialog_text(page).lower():
+            break
+    QA_LOG.append((tag, "Resume (LinkedIn said it was missing)", f"uploaded {cv.name}"))
+    return True
+
+
 def run_form(page, tag):
+    uploaded = False
     for _ in range(12):
         fill_page(page, tag)
         pause(0.4, 0.9)
@@ -414,6 +456,9 @@ def run_form(page, tag):
                 break
         time.sleep(random.uniform(0.3, 0.7))
         err = form_errors(page)
+        if err and not uploaded and RESUME_ERR.search(err) and upload_cv(page, tag):
+            uploaded = True
+            continue  # fill the page again and press Next once more
         if err:
             shot(page, f"{tag}_form_error")
             raise Skip(f"form error: {err[:150]}")

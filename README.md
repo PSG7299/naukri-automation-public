@@ -31,5 +31,11 @@ Prefer to be guided by an AI? Paste [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md)
 into GitHub Copilot, ChatGPT, Claude or similar, and it will walk you through
 everything and help fill in `profile.json` from your CV.
 
+No JSON editing needed: the Job Bot menu (option 2) opens a plain-text form,
+`my-details/MY-DETAILS.txt`, in Notepad. Put your CV (PDF or Word) in the same
+folder. The bot cleans up the answers and fills in skills you forgot from the
+CV. LinkedIn uploads the CV when a form asks for one. The folder never leaves
+your PC.
+
 Click **Use this template** to make your own **private** copy. This template
 contains no one's personal data or passwords; you add your own in your copy.

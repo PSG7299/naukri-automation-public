@@ -5,6 +5,8 @@ linkedin/linkedin.json, so nobody has to edit JSON by hand.
   python setup/profile_wizard.py answer      add an answer for a question from the daily report
   python setup/profile_wizard.py parts R A L switch parts on/off: Naukri refresh, Naukri apply, LinkedIn apply (y/n)
   python setup/profile_wizard.py show        print a summary of what's filled in
+  python setup/profile_wizard.py form        write my-details/MY-DETAILS.txt (a fill-in form) if it isn't there yet
+  python setup/profile_wizard.py form-read [file]  check the form, fix its format, save the JSON files
 """
 import json
 import math
@@ -16,6 +18,11 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = {"profile": ROOT / "profile.json",
          "naukri": ROOT / "naukri" / "naukri.json",
          "linkedin": ROOT / "linkedin" / "linkedin.json"}
+MY_DIR = ROOT / "my-details"  # the form + your CV (never pushed to GitHub)
+FORM_FILE = MY_DIR / "MY-DETAILS.txt"
+# None: questions are asked in this window. Set by setup/details_form.py to take
+# the answers from the MY-DETAILS.txt form instead (same rules, same JSON).
+SOURCE = None
 
 # Each answer rule in profile.json is found by a piece of its first pattern.
 RULES = {
@@ -40,6 +47,9 @@ def save(cfg):
         p.write_text(json.dumps(cfg[k], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         json.loads(p.read_text(encoding="utf-8"))  # must still parse
     print("\nSaved profile.json, naukri/naukri.json, linkedin/linkedin.json")
+    if FORM_FILE.exists():  # keep the form in step with the JSON
+        import details_form
+        details_form.write_form(cfg, FORM_FILE)
 
 
 def rule(cfg, key):
@@ -58,7 +68,28 @@ def plain(pattern):
     return re.sub(r"\\(.)", r"\1", s)
 
 
+def say(text):
+    if SOURCE is None:
+        print(text)
+
+
+def section(title):
+    if SOURCE is None:
+        print(f"\n== {title} ==")
+    else:
+        SOURCE.section(title)
+
+
+def raw(label, current):
+    """Free-format line ('java=3, sql=2'); empty keeps the current value."""
+    if SOURCE is not None:
+        return SOURCE.raw(label, current)
+    return input(f"{label} [{current}]: ").strip()
+
+
 def ask(prompt, current=None, hint=""):
+    if SOURCE is not None:
+        return SOURCE.answer(prompt, current)
     cur = "" if current in (None, "", []) else (", ".join(current) if isinstance(current, list) else str(current))
     shown = f" [{cur}]" if cur else ""
     extra = f" ({hint})" if hint else ""
@@ -147,10 +178,10 @@ def skill_pattern(name):
 
 def details(cfg):
     p, nk, li = cfg["profile"], cfg["naukri"], cfg["linkedin"]
-    print("\nPress Enter to keep the value in [brackets]. Type - to leave a question unanswered\n"
-          "(jobs that ask it are then skipped and the question shows up in the daily report).\n")
+    say("\nPress Enter to keep the value in [brackets]. Type - to leave a question unanswered\n"
+        "(jobs that ask it are then skipped and the question shows up in the daily report).")
 
-    print("== About you ==")
+    section("About you")
     set_text(cfg, "name", ask("Full name", rule(cfg, "name")["text"]))
     v = ask("Mobile number", rule(cfg, "phone")["text"])
     set_text(cfg, "phone", v)
@@ -167,7 +198,7 @@ def details(cfg):
     v = ask("LinkedIn profile URL", rule(cfg, "linkedin")["text"])
     set_text(cfg, "linkedin", v)
 
-    print("\n== Work ==")
+    section("Work")
     v = ask("Total experience in years", p.get("total_years_text"), "e.g. 3 or 4.5")
     if v:
         p["total_years_text"] = str(v)
@@ -195,7 +226,7 @@ def details(cfg):
     v = ask("Reason for job change (one sentence)", rule(cfg, "reason")["text"])
     set_text(cfg, "reason", v)
 
-    print("\n== Salary (lakhs per year) ==")
+    section("Salary (lakhs per year)")
     for key, label in (("current_ctc", "Current CTC"), ("fixed", "Fixed part of current CTC"), ("expected", "Expected CTC")):
         v = ask(label, rule(cfg, key)["text"], "e.g. 9.5")
         if v:
@@ -203,7 +234,7 @@ def details(cfg):
         else:
             set_text(cfg, key, None)
 
-    print("\n== Notice period ==")
+    section("Notice period")
     v = ask("Notice period in days", rule(cfg, "notice")["text"], "e.g. 30, 60, 90")
     if v:
         d = int(float(v))
@@ -218,7 +249,7 @@ def details(cfg):
     v = ask("Serving notice? (No, or e.g. 'Yes, last working day 31/01/2027')", rule(cfg, "serving")["text"])
     set_text(cfg, "serving", v)
 
-    print("\n== Preferences ==")
+    section("Preferences")
     set_yes_no(cfg, "relocate", "Willing to relocate?")
     set_yes_no(cfg, "wfo", "OK with work from office / hybrid?")
     set_yes_no(cfg, "contract", "OK with contract / C2H roles?")
@@ -226,14 +257,14 @@ def details(cfg):
     set_yes_no(cfg, "night", "OK with night / rotational / US-hours shifts?")
     ex_employers(cfg)
 
-    print("\n== Skills ==")
+    section("Skills")
     shown = [plain(s) for s in p.get("cv_skills", [])]
     v = ask("All technical skills on your CV, comma separated", shown, "e.g. java, spring boot, sql, git")
     if v is not None and v is not shown:
         p["cv_skills"] = [skill_pattern(s) for s in as_list(v)]
     cur = ", ".join(f"{plain(k)}={y:g}" for k, y in p.get("skill_years", {}).items())
-    print("Years per skill, e.g.  java=3, spring boot=2, sql=3   (anything not listed counts as 0)")
-    v = input(f"Years per skill [{cur}]: ").strip()
+    say("Years per skill, e.g.  java=3, spring boot=2, sql=3   (anything not listed counts as 0)")
+    v = raw("Years per skill", cur)
     if v:
         sy = {}
         for part in v.split(","):
@@ -247,7 +278,7 @@ def details(cfg):
         # longer (more specific) skill names first, so they win over short ones
         p["skill_years"] = dict(sorted(sy.items(), key=lambda kv: -len(kv[0])))
 
-    print("\n== Which jobs ==")
+    section("Which jobs")
     v = ask("Words a job title must contain, comma separated", p.get("title_include"), "e.g. java, backend")
     if v is not None:
         p["title_include"] = [s.lower() for s in as_list(v)]
@@ -258,11 +289,11 @@ def details(cfg):
     if v is not None:
         p["locations_ok"] = [s.lower() for s in as_list(v)]
 
-    if nk.get("enabled") or nk.get("refresh_enabled"):
-        print("\n== Naukri searches ==")
+    if SOURCE is not None or nk.get("enabled") or nk.get("refresh_enabled"):
+        section("Naukri searches")
         cur = ", ".join(f"{s['keyword']}@{s.get('location') or 'remote'}" for s in nk.get("searches", []))
-        print("Format: keyword@city, keyword@remote   e.g.  java developer@pune, java developer@remote")
-        v = input(f"Naukri searches [{cur}]: ").strip()
+        say("Format: keyword@city, keyword@remote   e.g.  java developer@pune, java developer@remote")
+        v = raw("Naukri searches", cur)
         if v:
             out = []
             for part in v.split(","):
@@ -273,14 +304,14 @@ def details(cfg):
                                else {"keyword": kw.strip().lower(), "location": city})
             nk["searches"] = out
 
-    if li.get("enabled"):
-        print("\n== LinkedIn ==")
+    if SOURCE is not None or li.get("enabled"):
+        section("LinkedIn")
         v = ask("LinkedIn city id (geoId)", li.get("geo_id"), "search jobs on LinkedIn in your city, copy the number after geoId=")
         if v:
             li["geo_id"] = str(v)
         cur = ", ".join(s["keywords"] + ("@remote" if s.get("remote") else "") for s in li.get("searches", []))
-        print("Format: keywords, keywords@remote   e.g.  java developer, java developer@remote")
-        v = input(f"LinkedIn searches [{cur}]: ").strip()
+        say("Format: keywords, keywords@remote   e.g.  java developer, java developer@remote")
+        v = raw("LinkedIn searches", cur)
         if v:
             li["searches"] = [{"keywords": k.split("@")[0].strip().lower(), **({"remote": True} if k.strip().endswith("@remote") else {})}
                               for k in v.split(",") if k.strip()]
@@ -348,6 +379,14 @@ def main():
         save(cfg)
     elif cmd == "show":
         show(cfg)
+    elif cmd == "form":
+        import details_form
+        if not FORM_FILE.exists():
+            details_form.write_form(cfg, FORM_FILE)
+        print(FORM_FILE)
+    elif cmd == "form-read":
+        import details_form
+        sys.exit(details_form.apply_form(Path(sys.argv[2]) if len(sys.argv) > 2 else FORM_FILE))
     else:
         sys.exit(__doc__)
 

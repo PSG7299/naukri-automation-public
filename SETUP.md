@@ -14,10 +14,30 @@ CV skills, salary, notice period and so on), so you fill it in once.
 [JobBot-Setup.bat](https://github.com/PSG7299/naukri-automation-public/raw/main/JobBot-Setup.bat)
 (right-click, **Save link as**) and double-click it ("Windows protected your PC"
 → **More info** → **Run anyway**). It does steps 1 to 3, fills in
-`profile.json` by asking you questions, and sets up Part A and/or Part B. Later,
+`profile.json` from a simple form, and sets up Part A and/or Part B. Later,
 the **Job Bot** desktop shortcut opens a menu to update your details, add
 answers, sign in again, run a dry run or check the status. The rest of this
 guide is the same thing done by hand.
+
+**Your details: a form and your CV, no JSON.** Menu option **2** opens the
+**`my-details`** folder and **`MY-DETAILS.txt`** in Notepad:
+- Write each answer after the colon in any format, for example `22 lakhs`,
+  `3 months`, `7 feb 1999`, `y` or `puen`.
+- Save, go back to the menu window and press Enter. The bot tidies everything
+  up: `22`, `90` days, `1999-02-07`, `Yes`, `Pune`, and common skill spellings
+  such as `pyhton` → `python` and `plsql` → `pl/sql`.
+- It writes the JSON files and lists every change it made.
+- If a line can't be understood, for example a 5-digit phone number, it shows
+  the line number and saves nothing until you fix it.
+
+Put your **CV** (PDF or Word) in the same folder:
+- Skills in it that the form doesn't list are added automatically, so jobs are
+  matched against your CV even if you forgot one. Your total experience is
+  also read from it if you leave that line empty.
+- LinkedIn uploads it when an Easy Apply form says a resume is missing.
+- The folder stays on your PC; it is in `.gitignore` and never pushed to GitHub.
+
+Prefer answering one question at a time? In option 2, type `q`.
 
 **Or let an AI guide you.** Copy the prompt in
 [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md) into GitHub Copilot, ChatGPT, Claude

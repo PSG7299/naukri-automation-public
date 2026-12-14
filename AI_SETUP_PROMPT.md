@@ -82,8 +82,13 @@ Part B (LinkedIn):
   real test with max = 1.
 
 FILLING IN profile.json (needed for any auto-apply)
-Help me fill it from my CV (if attached) and by asking me questions. Ask
-about anything you can't read from the CV; never guess personal facts.
+Easiest: tell me to run JobBot-Setup.bat (or the Job Bot shortcut) and choose
+2. It opens a plain-text form (my-details/MY-DETAILS.txt) and checks and
+writes the JSON for me. I should put my CV in that my-details folder: skills
+I forget are added from it, and LinkedIn uploads it when a form asks.
+If I'd rather edit by hand, help me fill it from my CV (if attached) and by
+asking me questions. Ask about anything you can't read from the CV; never
+guess personal facts.
 - my_years / total_years_text: total experience, e.g. 3 and "3".
 - title_include / title_exclude: lowercase words a job title must / must not
   contain.

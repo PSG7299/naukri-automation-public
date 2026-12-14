@@ -28,6 +28,33 @@ function Ask-YN($q, $default = "y") {
 }
 function Plain($secure) { [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)) }
 function Wizard { & $py (Join-Path $Root "setup\profile_wizard.py") @args; if ($LASTEXITCODE) { throw "The details form stopped with an error." } }
+function Details-Form {
+    $dir = Join-Path $Root "my-details"
+    $form = Join-Path $dir "MY-DETAILS.txt"
+    Wizard form | Out-Null
+    if (-not (Get-ChildItem $dir -File | Where-Object { $_.Extension -in ".pdf", ".docx" })) {
+        Say "Put your CV (PDF or Word) in the folder that just opened: skills in it are added for job matching," Yellow
+        Say "and LinkedIn uploads it when a form asks for a resume. It stays on this PC." Yellow
+        Start-Process explorer.exe $dir
+    }
+    while ($true) {
+        Say "Your details form opens in Notepad. Fill it in (any format is fine), then Save with Ctrl+S." Yellow
+        Start-Process notepad.exe -ArgumentList "`"$form`""
+        Read-Host "When you've saved the form, press Enter here" | Out-Null
+        if ((Get-ChildItem $dir -Filter *.pdf -File) -and -not $script:PdfReady) {
+            try { & $py -m pip install -q --user --disable-pip-version-check "pypdf==5.4.0" 2>$null | Out-Null } catch {}
+            $script:PdfReady = $true   # pypdf reads PDF CVs; Word files need nothing extra
+        }
+        & $py (Join-Path $Root "setup\profile_wizard.py") form-read
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($LASTEXITCODE -ne 2) { throw "Reading the form failed." }
+        if (-not (Ask-YN "Open the form again to fix those lines?" "y")) { throw "Details not saved." }
+    }
+}
+function Update-Details {
+    $how = Read-Host "Fill in a form in Notepad (f) or answer questions here one by one (q)? [f]"
+    if ($how -match '^\s*q') { Wizard details } else { Details-Form }
+}
 function Config { Get-Content (Join-Path $Root "naukri\naukri.json") -Raw | ConvertFrom-Json }
 function LiConfig { Get-Content (Join-Path $Root "linkedin\linkedin.json") -Raw | ConvertFrom-Json }
 
@@ -154,7 +181,7 @@ function Full-Setup {
     $napply = Ask-YN "Naukri: apply to matching jobs daily (up to 15)" "y"
     $lapply = Ask-YN "LinkedIn: apply to Easy Apply jobs daily (up to 5, runs on THIS PC)" "n"
     Wizard parts ($(if ($refresh) { "y" } else { "n" })) ($(if ($napply) { "y" } else { "n" })) ($(if ($lapply) { "y" } else { "n" }))
-    if ($napply -or $lapply) { Title "Your details (used to filter jobs and answer recruiters' questions)"; Wizard details }
+    if ($napply -or $lapply) { Title "Your details (used to filter jobs and answer recruiters' questions)"; Update-Details }
     Save-Config "Set up my details"
     if ($refresh -or $napply) { try { Setup-Naukri } catch { Say "Naukri login step failed: $_" Red } }
     if ($lapply) { try { Setup-LinkedIn } catch { Say "LinkedIn step failed: $_" Red } }
@@ -171,7 +198,7 @@ if ($FirstRun) { Full-Setup }
 while ($true) {
     Title "Job Bot ($Repo)"
     Say " 1  First-time setup (everything)"
-    Say " 2  Update my details (salary, notice, skills, searches...)"
+    Say " 2  Update my details (form in Notepad + your CV)"
     Say " 3  Add an answer for a question from the daily report"
     Say " 4  Turn parts on/off (Naukri refresh / Naukri apply / LinkedIn)"
     Say " 5  Naukri: save login again (if a run says 'Re-seed it')"
@@ -184,7 +211,7 @@ while ($true) {
     try {
         switch ($c) {
             "1" { Full-Setup }
-            "2" { Wizard details; Save-Config "Update my details" }
+            "2" { Update-Details; Save-Config "Update my details" }
             "3" { Wizard answer; Save-Config "Add answers from the daily report" }
             "4" { $r = Ask-YN "Naukri profile refresh on?" "y"; $a = Ask-YN "Naukri apply on?" "y"; $l = Ask-YN "LinkedIn apply on?" "n"
                   Wizard parts ($(if ($r) {"y"} else {"n"})) ($(if ($a) {"y"} else {"n"})) ($(if ($l) {"y"} else {"n"}))
