@@ -102,7 +102,7 @@ function Setup-Timers {
     try {
         Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/actions/workflows/daily.yml/dispatches" `
             -Headers @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json" } -Body '{"ref":"main","inputs":{"source":"manual"}}' | Out-Null
-        Say "  Token works (started a test run of 'Daily runs')." Green
+        Say "  Token works (started a test run of '1 - Naukri profile refresh')." Green
     } catch { Say "  That token didn't work: $($_.Exception.Message). Check it has Actions: Read and write on $Repo." Red; return }
 
     Say ""
@@ -163,7 +163,7 @@ function Full-Setup {
     if (($napply -or $lapply) -and (Ask-YN "Start a dry run now to check everything?" "y")) { Dry-Run }
     Title "Done"
     Say "Every day: Naukri refresh at 9:00/13:00/18:00 IST; applications once a day after 9:00." Green
-    Say "Reports: https://github.com/$Repo/actions -> 'Apply to Naukri jobs' / 'Apply to LinkedIn jobs (PC)' -> Summary"
+    Say "Reports: https://github.com/$Repo/actions -> '2 - Naukri auto-apply' / '3 - LinkedIn auto-apply' -> Summary"
     Say "To change anything later, double-click the 'Job Bot' shortcut on your desktop."
 }
 

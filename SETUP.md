@@ -74,7 +74,7 @@ cd job-bot
 ### Step 3: Set up the timer (makes everything run on time)
 
 GitHub's built-in schedule often runs hours late, so a free external timer
-starts the **Daily runs** workflow at 9:00, 13:00 and 18:00 IST. Each run
+starts the **1 · Naukri profile refresh** workflow at 9:00, 13:00 and 18:00 IST. Each run
 refreshes Naukri (if Part A is on) and starts the day's applications (for
 whichever parts are on).
 
@@ -171,7 +171,7 @@ window.** Wait for "Session saved to GitHub".
 
 ### A3. Test the profile refresh
 
-Actions tab, **Daily runs**, **Run workflow**, then **Run workflow**. After
+Actions tab, **1 · Naukri profile refresh**, **Run workflow**, then **Run workflow**. After
 about a minute it turns green, and your Naukri Resume Headline gains or loses a
 full stop at the end. (Your profile needs a Resume Headline already.)
 
@@ -184,7 +184,7 @@ From now on the timer refreshes it 3 times a day. Don't want the refresh? Set
 2. In `naukri/naukri.json`, set `searches`: what you'd type in Naukri's search
    box, plus a city, or `"remote": true`. 3 to 7 searches is good.
 3. Set `"enabled": true` in `naukri/naukri.json` and commit.
-4. **Dry run first:** Actions, **Apply to Naukri jobs**, Run workflow, tick
+4. **Dry run first:** Actions, **2 · Naukri auto-apply**, Run workflow, tick
    **dry run**. It lists the jobs it *would* apply to. Open the run, then **Summary**.
 5. Small real test: Run workflow with **max** = `1`.
 
@@ -242,7 +242,7 @@ touched, and no password is saved anywhere.
 
 ### B4. Test
 
-1. **Dry run:** Actions, **Apply to LinkedIn jobs (PC)**, Run workflow, tick
+1. **Dry run:** Actions, **3 · LinkedIn auto-apply**, Run workflow, tick
    **dry run**. It fills in real Easy Apply forms on your PC but **discards them
    before Submit**. Check the run's **Summary** for every answer it would give.
 2. Small real test: Run workflow with **max** = `1`.
@@ -278,7 +278,7 @@ New repository variable**, name `SCREENSHOTS`, value `off` (none) or `all`
 
 ## Read the daily report
 
-Actions tab, then **Apply to Naukri jobs** or **Apply to LinkedIn jobs (PC)**, the
+Actions tab, then **2 · Naukri auto-apply** or **3 · LinkedIn auto-apply**, the
 latest run, **Summary**. It lists:
 
 - jobs applied to, with their CV match %
@@ -306,7 +306,7 @@ latest run, **Summary**. It lists:
 |---|---|
 | Naukri run red: "Naukri asked for an OTP ... Re-seed it" | Saved login expired. Run step A2 again. |
 | Naukri run red: "Access Denied" | Naukri's bot protection. Try once more later; if it keeps happening, tell whoever shared this. |
-| Naukri run red: "Could not find the Resume Headline edit icon" | Actions → **Daily runs** → Run workflow, tick **Diagnose only**. It finds the headline and opens/closes its editor without saving; the run's **screenshots** artifact has `diagnose.json` and pictures. Send those to whoever shared this. |
+| Naukri run red: "Could not find the Resume Headline edit icon" | Actions → **1 · Naukri profile refresh** → Run workflow, tick **Diagnose only**. It finds the headline and opens/closes its editor without saving; the run's **screenshots** artifact has `diagnose.json` and pictures. Send those to whoever shared this. |
 | Naukri run red: "Your Resume Headline is empty" | Add a Resume Headline on your Naukri profile once. The bot only adds/removes a full stop at its end. |
 | Naukri run red: "Naukri is asking for verification (OTP/CAPTCHA)" | Do step A2 again and type the code yourself. The bot never tries to get past these checks. |
 | You changed your Naukri password | `gh secret set NAUKRI_PASSWORD`, then step A2 again. |

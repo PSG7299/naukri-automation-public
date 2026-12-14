@@ -1,4 +1,4 @@
-name: Daily runs
+name: 1 · Naukri profile refresh (3x a day)
 
 # Started by the cron-job.org timer at 09:00, 13:00 and 18:00 IST (SETUP.md,
 # step 3), with GitHub's own schedule as a backup. Each run:

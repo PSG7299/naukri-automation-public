@@ -63,7 +63,7 @@ Part A (Naukri):
   values into the terminal prompt, not into this chat).
 - `powershell -NoProfile -ExecutionPolicy Bypass -File .\naukri\seed_session.ps1`
   (a Chrome window opens; I type the Naukri OTP there if asked).
-- Test: Actions -> "Daily runs" -> Run workflow; it should turn green and my
+- Test: Actions -> "1 · Naukri profile refresh" -> Run workflow; it should turn green and my
   Resume Headline gains or loses a final full stop.
 - If I want auto-apply: fill profile.json (below), set "searches" and
   "enabled": true in naukri/naukri.json, then a dry run (Actions -> "Apply to
@@ -78,7 +78,7 @@ Part B (LinkedIn):
   jobs on LinkedIn in my city and copy the number after geoId= from the
   address bar; Pune is 114806696), searches, max_applications <= 5,
   "enabled": true.
-- Dry run (Actions -> "Apply to LinkedIn jobs (PC)" -> tick "dry run"), then a
+- Dry run (Actions -> "3 · LinkedIn auto-apply" -> tick "dry run"), then a
   real test with max = 1.
 
 FILLING IN profile.json (needed for any auto-apply)

@@ -1,4 +1,4 @@
-name: Checks
+name: 4 · Checks (code tests)
 
 # Runs on every code change: Python syntax, JSON configs, workflow YAML and
 # the offline tests. Needs no secrets and never touches Naukri or LinkedIn.

@@ -1,9 +1,9 @@
-name: Apply to Naukri jobs
-run-name: ${{ inputs.dry_run && 'Dry run (no applying)' || 'Apply to Naukri jobs' }}
+name: 2 · Naukri auto-apply
+run-name: ${{ inputs.dry_run && 'Dry run (no applying)' || '2 · Naukri auto-apply' }}
 
 # Once a day: search Naukri for matching jobs (apply_config.json) and easy-apply
 # to up to 15. Same headed Chrome + saved session as the profile refresh.
-# Started by the "Daily runs" workflow (and the optional 9:30 cron-job.org
+# Started by the "1 · Naukri profile refresh" workflow (and the optional 9:30 cron-job.org
 # backup timer); the guard applies only once per IST day.
 on:
   workflow_dispatch:

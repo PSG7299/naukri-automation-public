@@ -1,9 +1,9 @@
-name: Apply to LinkedIn jobs (PC)
-run-name: ${{ inputs.dry_run && 'LinkedIn dry run (no submitting)' || 'Apply to LinkedIn jobs' }}
+name: 3 · LinkedIn auto-apply (on your PC)
+run-name: ${{ inputs.dry_run && 'LinkedIn dry run (no submitting)' || '3 · LinkedIn auto-apply' }}
 
 # Runs on the self-hosted runner on your Windows PC (home IP, real Chrome):
 # LinkedIn bans bots and flags data-centre IPs. Started once a day by the
-# timer-started "Daily runs" workflow (daily.yml); if the PC is off, the job
+# timer-started "1 · Naukri profile refresh" workflow (daily.yml); if the PC is off, the job
 # waits in the queue and runs when the PC is back, or expires after 24h.
 # Does nothing unless linkedin/linkedin.json has "enabled": true (SETUP.md, Part B).
 on:
