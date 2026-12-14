@@ -53,11 +53,13 @@ if ($LASTEXITCODE -ne 0) {
 & $gh auth setup-git | Out-Null
 $me = & $gh api user --jq .login
 
-$name = Read-Host "Name for your private repo [job-bot]"
+$name = Read-Host "Name for your private repo (if you already have one, type its name) [job-bot]"
 if (-not $name) { $name = "job-bot" }
 $repo = "$me/$name"
 & $gh repo view $repo 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
+$existing = ($LASTEXITCODE -eq 0)
+if ($existing) { Say "Found your existing repo $($repo), downloading it to this PC (nothing on GitHub changes)." Green }
+if (-not $existing) {
     Say "Creating your private repo $repo from the template ..." Yellow
     & $gh repo create $repo --template $Template --private | Out-Null
     Start-Sleep -Seconds 5
@@ -82,4 +84,9 @@ $s.Description = "Job Bot menu: update details, sign in again, dry runs, status"
 $s.Save()
 Say "Added a 'Job Bot' shortcut to your desktop for later changes." Green
 
-& (Join-Path $dir "setup\menu.ps1") -FirstRun
+if ($existing) {
+    # already set up (secrets, session, timers): just open the menu
+    & (Join-Path $dir "setup\menu.ps1")
+} else {
+    & (Join-Path $dir "setup\menu.ps1") -FirstRun
+}
