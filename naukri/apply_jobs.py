@@ -184,7 +184,7 @@ def find_answer(question):
     q = question.lower()
     # "How many years of experience (in X)?" -> a number, before the yes/no rules.
     if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years"
-                 r"|\b(total|overall) (work |professional |it )?experience\b", q):
+                 r"|\b(total|overall) (work |professional |it )?experience\b|\bexp\.? (in|with|on)\b", q):
         skill_part = re.search(r"\b(in|with|on|using|of working)\b (?!years)(.+)", q)
         if skill_part:
             for pat, yrs in CFG["skill_years"].items():
