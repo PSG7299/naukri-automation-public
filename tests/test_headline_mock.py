@@ -109,3 +109,33 @@ def test_empty_headline_is_not_modified(page):
     with pytest.raises(RuntimeError, match="empty"):
         un.update_headline(page)
     assert page.text_content("#hl") == ""
+
+
+# ---------- CAPTCHA / verification check ----------
+LOGIN_WITH_PLACEHOLDER = """<html><body><form><input id="usernameField"><input id="passwordField" type="password">
+<div class="g-recaptcha"></div><button type="submit">Login</button></form></body></html>"""
+VISIBLE_CAPTCHA = """<html><body><div id="c" class="captcha-box" style="width:300px;height:80px">
+I'm not a robot</div></body></html>"""
+
+
+def test_hidden_recaptcha_placeholder_is_not_a_captcha(page, monkeypatch):
+    """Naukri's login page always has an empty 0-px <div class="g-recaptcha">."""
+    monkeypatch.setattr(un, "INTERACTIVE", False)
+    page.set_content(LOGIN_WITH_PLACEHOLDER)
+    un.check_verification(page)  # must not raise
+
+
+def test_visible_captcha_stops_unattended_runs(page, monkeypatch):
+    monkeypatch.setattr(un, "INTERACTIVE", False)
+    page.set_content(VISIBLE_CAPTCHA)
+    with pytest.raises(RuntimeError, match="CAPTCHA"):
+        un.check_verification(page)
+
+
+def test_visible_window_waits_for_the_person(page, monkeypatch):
+    """INTERACTIVE=1: the person solves it in the window; the bot only waits."""
+    monkeypatch.setattr(un, "INTERACTIVE", True)
+    page.set_content(VISIBLE_CAPTCHA)
+    page.evaluate("setTimeout(() => document.getElementById('c').remove(), 1500)")  # 'solved'
+    un.check_verification(page)  # returns once it's gone
+    assert un.needs_verification(page) is None

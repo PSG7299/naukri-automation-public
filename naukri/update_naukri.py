@@ -111,6 +111,7 @@ def login(page, email, password):
     page.wait_for_timeout(3000)
     shot(page, "2_after_login")
     check_blocked(page)
+    check_verification(page)
     if "nlogin" in page.url and page.get_by_text("Enter the OTP").count():
         if not INTERACTIVE:
             raise RuntimeError(
@@ -237,19 +238,44 @@ def goto(page, url, tries=2):
             page.wait_for_timeout(5000)
 
 
+# Only a CAPTCHA a person can see counts: Naukri's login page always holds an
+# empty, 0-pixel-high <div class="g-recaptcha"> placeholder.
+CAPTCHA_JS = """() => [...document.querySelectorAll(
+    "iframe[src*='captcha' i], iframe[title*='captcha' i], [class*=captcha i], [id*=captcha i]")]
+  .filter(e => !e.closest('.grecaptcha-badge'))
+  .some(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+               return r.width > 60 && r.height > 30 && s.visibility !== 'hidden' && s.display !== 'none'
+                      && Number(s.opacity) > 0; })"""
+VERIFY_URL = ("/otp", "/verify", "captcha", "challenge")
+
+
+def needs_verification(page):
+    """'url' (OTP/verify/challenge page), 'captcha' (a visible CAPTCHA) or None."""
+    if any(k in page.url.lower() for k in VERIFY_URL):
+        return "url"
+    try:
+        return "captcha" if page.evaluate(CAPTCHA_JS) else None
+    except Exception:
+        return None
+
+
 def check_verification(page):
-    """Stop (never bypass) if Naukri shows an OTP / verification / CAPTCHA page."""
-    u = page.url.lower()
-    if any(k in u for k in ("/otp", "/verify", "captcha", "challenge")):
+    """Never bypassed. Unattended runs stop; a run in a visible window
+    (INTERACTIVE=1) waits up to 5 minutes for you to solve it yourself."""
+    kind = needs_verification(page)
+    if not kind:
+        return
+    if INTERACTIVE:
+        print(">>> Naukri wants a CAPTCHA / verification. Solve it yourself in the Chrome window (5 min)...")
+        for _ in range(150):
+            page.wait_for_timeout(2000)
+            if not needs_verification(page):
+                page.wait_for_timeout(2000)
+                return
+    if kind == "url":
         raise RuntimeError("Naukri is asking for verification (OTP/CAPTCHA). Complete it manually: "
                            "run seed_session.ps1 (or Job Bot menu option 5) and type the code yourself.")
-    try:
-        if page.locator("iframe[src*='captcha' i], iframe[title*='captcha' i], [class*=captcha i]").count():
-            raise RuntimeError("Naukri is showing a CAPTCHA. Stopping; solve it manually and re-seed the session.")
-    except RuntimeError:
-        raise
-    except Exception:
-        pass
+    raise RuntimeError("Naukri is showing a CAPTCHA. Stopping; solve it manually and re-seed the session.")
 
 
 def dismiss_overlays(page):
