@@ -67,6 +67,9 @@ FIELDS = {
         ("Job title must contain one of", "words", "comma separated, e.g. java, backend"),
     "Words that rule a job out, comma separated": ("Skip jobs whose title has", "words", "comma separated, e.g. manager, sales"),
     "Cities you accept (add 'remote' for remote jobs)": ("Cities I accept", "cities", "comma separated; add remote for remote jobs"),
+    "Companies never to apply to, comma separated": ("Companies to skip", "words", "comma separated, e.g. your current employer"),
+    "Words in a job description that rule it out, comma separated":
+        ("Skip jobs whose description mentions", "words", "comma separated, e.g. bond, rotational shifts, contract to hire"),
     "Naukri searches": ("Naukri searches", "nsearch", "keyword @ city, comma separated, e.g. java developer @ pune, java developer @ remote"),
     "LinkedIn city id (geoId)": ("LinkedIn city id", "geoid",
                                  "search jobs on LinkedIn in your city and paste the address (or the number after geoId=)"),

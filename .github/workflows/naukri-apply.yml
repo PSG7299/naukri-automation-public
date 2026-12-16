@@ -89,7 +89,7 @@ jobs:
           path: state.enc
           key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
           restore-keys: ${{ env.CACHE_PREFIX }}
-      - name: Restore job history (jobs already applied to / not applicable)
+      - name: Restore job history from the cache (older runs; merged into applied-jobs/naukri-history.json)
         uses: actions/cache/restore@v4
         with:
           path: history.json
@@ -125,24 +125,19 @@ jobs:
         with:
           path: state.enc
           key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
-      - name: Save job history
-        if: always() && hashFiles('history.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: history.json
-          key: naukri-history-${{ github.run_id }}
       - name: Remove plaintext session
         if: always()
         run: rm -f state.json
 
       - name: Save run log (applied-jobs/, run-logs/)
-        if: always() && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '')
+        if: always() && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '' || hashFiles('history.json') != '')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4 5; do   # rebuild on the latest main if another run pushed first
             git fetch -q origin main && git reset -q --hard origin/main
             if [ -f applied-run.json ]; then python naukri/apply_jobs.py --log applied-run.json; fi
+            if [ -f history.json ]; then python naukri/apply_jobs.py --merge-history history.json; fi
             if [ -f run-record.json ]; then python naukri/runlog.py --add run-record.json; fi
             git add -- $(ls -d applied-jobs run-logs 2>/dev/null)
             git diff --cached --quiet && break   # nothing new to save

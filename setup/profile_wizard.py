@@ -317,7 +317,10 @@ def details(cfg):
     # unchanged lists are kept as they are (they may hold regexes such as \\bhr\\b)
     for key, prompt, hint in (("title_include", "Words a job title must contain, comma separated", "e.g. java, backend"),
                               ("title_exclude", "Words that rule a job out, comma separated", ""),
-                              ("locations_ok", "Cities you accept (add 'remote' for remote jobs)", "")):
+                              ("locations_ok", "Cities you accept (add 'remote' for remote jobs)", ""),
+                              ("company_exclude", "Companies never to apply to, comma separated", ""),
+                              ("jd_red_flags", "Words in a job description that rule it out, comma separated",
+                               "e.g. bond, rotational shifts")):
         cur = p.get(key)
         v = ask(prompt, cur, hint)
         if v is not None and v is not cur and as_list(v) != cur:

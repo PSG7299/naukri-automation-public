@@ -5,6 +5,8 @@
   "enabled": false,
   "_enabled": "Naukri auto-apply. Set true after filling in profile.json (SETUP.md, Part A, step A6).",
   "max_applications": 15,
+  "rank_by_match": true,
+  "_rank_by_match": "true: check every candidate job first, then apply to the best CV matches first. false: apply in search order.",
   "max_job_pages": 45,
   "pages_per_search": 2,
   "max_age_days": 30,

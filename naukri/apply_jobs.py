@@ -28,7 +28,7 @@ from playwright.sync_api import sync_playwright
 
 import update_naukri  # noqa: E402  (session state for the run record)
 from update_naukri import (INTERACTIVE, SHOTS, Maintenance, check_blocked, check_maintenance,  # noqa: E402
-                           ensure_session, record, save_session, shot)
+                           ensure_session, goto, record, save_session, shot)
 
 FOUND = 0  # job cards seen in search results (run record)
 
@@ -75,14 +75,60 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
-HISTORY = Path(os.environ.get("APPLY_HISTORY", "history.json"))
+HISTORY = Path(os.environ.get("APPLY_HISTORY", "history.json"))  # this run's working copy (not in git)
+# Jobs already handled, kept in the repo so they survive cache expiry. The
+# workflow's "Save run log" step merges HISTORY into it (--merge-history).
+# Entries: job id -> "YYYY-MM-DD reason".
+HISTORY_REPO = Path(os.environ.get("APPLY_HISTORY_REPO", "applied-jobs/naukri-history.json"))
+KEEP_DAYS = {"applied": 365, "other": 120}
+DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2} ")
+
+
+def _read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def dated(value, today):
+    """Older entries ('applied 2026-12-12', 'low CV match ...') -> 'YYYY-MM-DD reason'."""
+    v = str(value)
+    if DATE_RX.match(v):
+        return v
+    m = re.fullmatch(r"applied (\d{4}-\d{2}-\d{2})", v)
+    return f"{m.group(1)} applied" if m else f"{today} {v}"
+
+
+def merge_history(*sources, today=None):
+    """Union of several histories: 'applied' wins, else the newer entry; old entries dropped."""
+    import datetime as _dt
+    today = today or time.strftime("%Y-%m-%d")
+    out = {}
+    for src in sources:
+        for k, v in (src or {}).items():
+            v = dated(v, today)
+            old = out.get(k)
+            if old is None or (v[11:].startswith("applied"), v[:10]) > (old[11:].startswith("applied"), old[:10]):
+                out[k] = v
+    t = _dt.date.fromisoformat(today)
+
+    def keep(v):
+        days = KEEP_DAYS["applied" if v[11:].startswith("applied") else "other"]
+        return v[:10] >= (t - _dt.timedelta(days=days)).isoformat()
+    return {k: v for k, v in sorted(out.items()) if keep(v)}
 
 
 def load_history():
-    try:
-        return json.loads(HISTORY.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    return merge_history(_read_json(HISTORY_REPO), _read_json(HISTORY))
+
+
+def save_history_to_repo(run_file):
+    """Workflow step: fold this run's history into the committed file."""
+    merged = merge_history(_read_json(HISTORY_REPO), _read_json(run_file))
+    HISTORY_REPO.parent.mkdir(parents=True, exist_ok=True)
+    HISTORY_REPO.write_text(json.dumps(merged, indent=0) + "\n", encoding="utf-8")
+    print(f"History: {len(merged)} jobs in {HISTORY_REPO}")
 
 
 def search_url(s, page_no=1):
@@ -126,14 +172,20 @@ def collect_jobs(page, history):
     jobs, seen = [], set(history)
     for s, page_no in [(s, n) for s in CFG["searches"] for n in range(1, CFG.get("pages_per_search", 2) + 1)]:
         url = search_url(s, page_no)
-        resp = page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        check_blocked(page, resp)
+        goto(page, url)  # retries once if the page doesn't load
         try:
             page.wait_for_selector(".srp-jobtuple-wrapper", timeout=15000)
         except Exception:
             check_maintenance(page)
-            print(f"No results for {s['keyword']!r} {s.get('location', '')!r}")
-            continue
+            try:  # results sometimes don't render the first time: one reload
+                update_naukri.RETRIES += 1
+                page.reload(wait_until="domcontentloaded", timeout=60000)
+                check_blocked(page)
+                page.wait_for_selector(".srp-jobtuple-wrapper", timeout=10000)
+            except Exception:
+                check_maintenance(page)
+                print(f"No results for {s['keyword']!r} {s.get('location', '')!r}")
+                continue
         cards = page.eval_on_selector_all(
             ".srp-jobtuple-wrapper",
             """els => els.map(e => ({
@@ -348,7 +400,8 @@ def score_skills(chips, jd_text):
     return len(hit) / len(terms), f"{len(hit)}/{len(terms)}; missing: {', '.join(miss[:6]) or 'none'}"
 
 
-def jd_match(page):
+def read_jd(page):
+    """(key-skill chips, description text) of the open Naukri job page."""
     chips = page.eval_on_selector_all(
         "[class*='key-skill'] a, [class*='key-skill'] [class*='chip']",
         "els => [...new Set(els.map(e => e.innerText.trim()))]",
@@ -357,13 +410,29 @@ def jd_match(page):
         jd = page.inner_text("[class*='job-desc-container'], [class*='JDC'], section[class*='job-desc']")
     except Exception:
         jd = ""
-    return score_skills(chips, jd)
+    return chips, jd
 
 
-def apply_job(page, job, tag):
-    resp = page.goto(job["url"], wait_until="domcontentloaded", timeout=60000)
-    check_blocked(page, resp)
-    pause(2, 4)
+def jd_match(page):
+    return score_skills(*read_jd(page))
+
+
+def red_flag(text):
+    """The first 'jd_red_flags' pattern found in a job description (e.g. a bond,
+    a registration fee, rotational shifts), else None."""
+    for pat in CFG.get("jd_red_flags", []):
+        m = re.search(pat, text or "", re.I)
+        if m:
+            return m.group(0).strip()
+    return None
+
+
+def rank_jobs(jobs):
+    """Best CV match first (stable, so equal scores keep the search order)."""
+    return sorted(jobs, key=lambda j: -j.get("match", 0))
+
+
+def apply_button(page):
     if page.locator("#company-site-button, button:has-text('Apply on company site')").count():
         raise Skip("company-site apply")
     btn = page.locator("#apply-button")
@@ -371,13 +440,39 @@ def apply_job(page, job, tag):
         if page.locator("#already-applied, button:has-text('Applied')").count():
             raise Skip("already applied")
         raise Skip("no Apply button")
-    score, detail = jd_match(page)
+    return btn
+
+
+def inspect_job(page, job):
+    """Open the job and check it; raises Skip, else returns its CV match."""
+    goto(page, job["url"])
+    pause(2, 4)
+    apply_button(page)
+    chips, jd = read_jd(page)
+    flag = red_flag(jd)
+    if flag:
+        raise Skip(f"red flag in description: {flag[:60]!r}")
+    score, detail = score_skills(chips, jd)
     job["match"] = score
     print(f"  match {score:.0%} ({detail})")
     if score < CFG.get("min_match", 0.6):
         raise Skip(f"low CV match {score:.0%} < {CFG.get('min_match', 0.6):.0%} ({detail})")
+    return score
+
+
+def apply_job(page, job, tag):
+    inspect_job(page, job)
+    submit_job(page, job, tag)
+
+
+def submit_job(page, job, tag):
+    """Apply to a job inspect_job() accepted (opens its page again if needed)."""
+    if page.url.split("?")[0] != job["url"].split("?")[0]:
+        goto(page, job["url"])
+        pause(2, 4)
+    btn = apply_button(page)
     if DRY_RUN:
-        raise Skip(f"dry run (match {score:.0%})")
+        raise Skip(f"dry run (match {job.get('match', 0):.0%})")
     btn.first.click()
     pause(3, 5)
     last_q, repeats = None, 0
@@ -528,30 +623,56 @@ def main():
         ctx.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined})")
         page = ctx.new_page()
         history = load_history()
-        final = ("already applied", "company-site apply", "no Apply button", "low CV match")
+        final = ("already applied", "company-site apply", "no Apply button", "low CV match", "red flag")
+        today = time.strftime("%Y-%m-%d")
+        rank = CFG.get("rank_by_match", True)
+
+        def skip(job, e):
+            reason = str(e)
+            if reason.startswith("unknown question: "):
+                unknown.add(reason.split(": ", 1)[1])
+            if reason.startswith(final):
+                history[job["id"]] = f"{today} {reason}"
+            skipped.append((job, reason))
+            print(f"skip: {job['title']} - {job['company']}: {reason}")
+
+        def submit(job, tag):
+            try:
+                submit_job(page, job, tag)
+                applied.append(job)
+                history[job["id"]] = f"{today} applied"
+                print(f"APPLIED ({job.get('match', 0):.0%}): {job['title']} - {job['company']}")
+                shot(page, f"{tag}_applied")
+            except Skip as e:
+                skip(job, e)
+            pause(4, 9)
+
         try:
             ensure_session(page, email, password)
             jobs = collect_jobs(page, history)
             print(f"{len(jobs)} matching jobs")
+            ok = []  # passed every check; applied best match first when rank_by_match
             for n, job in enumerate(jobs[: CFG.get("max_job_pages", 45)]):
                 if len(applied) >= CFG["max_applications"]:
                     break
-                tag = f"job{n:02d}"
                 try:
-                    apply_job(page, job, tag)
-                    applied.append(job)
-                    history[job["id"]] = f"applied {time.strftime('%Y-%m-%d')}"
-                    print(f"APPLIED: {job['title']} - {job['company']}")
-                    shot(page, f"{tag}_applied")
+                    inspect_job(page, job)
                 except Skip as e:
-                    reason = str(e)
-                    if reason.startswith("unknown question: "):
-                        unknown.add(reason.split(": ", 1)[1])
-                    if reason.startswith(final):
-                        history[job["id"]] = reason
-                    skipped.append((job, reason))
-                    print(f"skip: {job['title']} - {job['company']}: {reason}")
-                pause(4, 9)
+                    skip(job, e)
+                    pause(2, 4)
+                    continue
+                if rank:
+                    ok.append(job)
+                    pause(2, 4)
+                else:
+                    submit(job, f"job{n:02d}")
+            if rank and ok:
+                ok = rank_jobs(ok)
+                print("Applying best matches first: " + ", ".join(f"{j['match']:.0%}" for j in ok))
+                for n, job in enumerate(ok):
+                    if len(applied) >= CFG["max_applications"]:
+                        break
+                    submit(job, f"job{n:02d}")
             if state_out:
                 save_session(ctx, state_out)
         except Maintenance as e:
@@ -591,5 +712,7 @@ def record_apply(workflow, status, found, matched, applied, skipped, unknown, de
 if __name__ == "__main__":
     if "--log" in sys.argv:  # python apply_jobs.py --log applied-run.json
         log_from_file(sys.argv[sys.argv.index("--log") + 1])
+    elif "--merge-history" in sys.argv:  # python apply_jobs.py --merge-history history.json
+        save_history_to_repo(sys.argv[sys.argv.index("--merge-history") + 1])
     else:
         main()

@@ -1,0 +1,98 @@
+"""Job search (3.6): red flags, best-match-first order, search page retry,
+and the job history kept in the repo. Offline: the search page is a local mock."""
+import json
+import os
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+import apply_jobs as aj
+import update_naukri as un
+
+
+def test_red_flag(cfg):
+    assert aj.red_flag("Candidates must sign a 2 year service bond.") == "bond"
+    assert aj.red_flag("Work in Rotational Shifts (UK/US)") == "Rotational Shifts"
+    assert aj.red_flag("Bonding with stakeholders; general shift") is None
+    cfg["jd_red_flags"] = []
+    assert aj.red_flag("service bond") is None  # nothing configured: nothing skipped
+
+
+def test_rank_jobs_best_first_and_stable():
+    jobs = [{"id": "a", "match": 0.6}, {"id": "b", "match": 0.9}, {"id": "c", "match": 0.6}, {"id": "d", "match": 1.0}]
+    assert [j["id"] for j in aj.rank_jobs(jobs)] == ["d", "b", "a", "c"]
+
+
+def test_old_history_entries_get_dates():
+    assert aj.dated("applied 2026-12-12", "2026-12-16") == "2026-12-12 applied"
+    assert aj.dated("low CV match 40% < 60%", "2026-12-16") == "2026-12-16 low CV match 40% < 60%"
+    assert aj.dated("2026-12-01 already applied", "2026-12-16") == "2026-12-01 already applied"
+
+
+def test_merge_history_union_applied_wins_and_prunes():
+    repo = {"1": "2026-12-10 applied", "2": "2026-12-01 low CV match", "3": "2026-01-01 company-site apply",
+            "4": "2025-11-01 applied", "5": "2026-06-01 applied"}
+    run = {"1": "2026-12-15 low CV match", "2": "2026-12-15 red flag in description: 'bond'", "6": "applied 2026-12-15"}
+    out = aj.merge_history(repo, run, today="2026-12-16")
+    assert out["1"] == "2026-12-10 applied"                   # applied beats a later skip
+    assert out["2"] == "2026-12-15 red flag in description: 'bond'"  # newer skip replaces older
+    assert "3" not in out                                     # skips are kept 120 days
+    assert "4" not in out and out["5"] == "2026-06-01 applied"  # applications 365 days
+    assert out["6"] == "2026-12-15 applied"
+    assert list(out) == sorted(out)                           # stable order: small diffs in git
+
+
+def test_save_history_to_repo(tmp_path, monkeypatch):
+    repo_file = tmp_path / "applied-jobs" / "naukri-history.json"
+    monkeypatch.setattr(aj, "HISTORY_REPO", repo_file)
+    run = tmp_path / "history.json"
+    run.write_text(json.dumps({"9": "applied 2026-12-15"}), encoding="utf-8")
+    aj.save_history_to_repo(run)
+    run.write_text(json.dumps({"8": "low CV match"}), encoding="utf-8")
+    aj.save_history_to_repo(run)  # second run adds to it
+    saved = json.loads(repo_file.read_text(encoding="utf-8"))
+    assert set(saved) == {"8", "9"} and saved["9"] == "2026-12-15 applied"
+
+
+CARD = """<div class="srp-jobtuple-wrapper" data-job-id="{id}"><a class="title" href="https://www.naukri.com/job-{id}">{title}</a>
+<span class="comp-name">Acme</span><span class="expwdth">4-8 Yrs</span><span class="locWdth">Pune</span>
+<span class="job-post-day">3 days ago</span></div>"""
+EMPTY = "<html><body><div>Loading...</div></body></html>"
+RESULTS = "<html><body>" + CARD.format(id="1", title="PL/SQL Developer") + CARD.format(id="2", title="Java Developer") + "</body></html>"
+
+
+@pytest.fixture(scope="module")
+def browser():
+    channel = os.environ.get("BROWSER_CHANNEL", "chrome") or None
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True, channel=channel)
+        yield b
+        b.close()
+
+
+def test_search_page_is_reloaded_once_when_results_dont_render(browser, cfg, monkeypatch):
+    cfg["searches"] = [{"keyword": "pl sql developer", "location": "pune"}]
+    cfg["pages_per_search"] = 1
+    monkeypatch.setattr(aj, "pause", lambda *a: None)
+    page = browser.new_page()
+    served = []
+
+    def handle(route):
+        served.append(route.request.url)
+        route.fulfill(status=200, content_type="text/html", body=EMPTY if len(served) == 1 else RESULTS)
+    page.route("https://www.naukri.com/**", handle)
+    before = un.RETRIES
+    jobs = aj.collect_jobs(page, history={})
+    assert len(served) == 2 and un.RETRIES == before + 1      # loaded, then one reload
+    assert [j["id"] for j in jobs] == ["1"]                   # Java title filtered out as before
+    page.close()
+
+
+def test_jobs_in_history_are_not_collected_again(browser, cfg, monkeypatch):
+    cfg["searches"] = [{"keyword": "pl sql developer", "location": "pune"}]
+    cfg["pages_per_search"] = 1
+    monkeypatch.setattr(aj, "pause", lambda *a: None)
+    page = browser.new_page()
+    page.route("https://www.naukri.com/**", lambda r: r.fulfill(status=200, content_type="text/html", body=RESULTS))
+    assert aj.collect_jobs(page, history={"1": "2026-12-15 applied"}) == []
+    page.close()

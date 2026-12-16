@@ -49,7 +49,7 @@ def copy_cfg(tmp_path, monkeypatch):
 ANSWERS = ["Test Friend", "9876543210", "1998-05-20", "Pune", "", "3.5", "Infosys", "Software Engineer", "y",
            "B.E.", "2020", "72", "", "9.5", "8", "14", "60", "", "No", "n", "y", "n", "y", "n",
            "TCS, Tech Mahindra", "java, spring boot, sql, c#", "java=3.5, c#=1", "java", "manager",
-           "pune, remote", "java developer@pune"]
+           "pune, remote", "", "", "java developer@pune"]
 
 
 def feed(monkeypatch, answers):

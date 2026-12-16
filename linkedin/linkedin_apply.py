@@ -487,6 +487,9 @@ def apply_job(page, job, tag):
     if not btn.count():
         raise Skip("no Easy Apply")
     jd = main.split("About the job", 1)[-1]
+    flag = aj.red_flag(jd)
+    if flag:
+        raise Skip(f"red flag in description: {flag[:60]!r}")
     y = min_years(jd)
     if y is not None and y > CFG["my_years"] + CFG.get("exp_slack", 1):
         raise Skip(f"needs {y}+ years")
@@ -522,7 +525,7 @@ def main():
         history = json.loads(HISTORY.read_text(encoding="utf-8"))
     except Exception:
         history = {}
-    final = ("already applied", "no Easy Apply", "low CV match", "needs ")
+    final = ("already applied", "no Easy Apply", "low CV match", "needs ", "red flag")
     applied, skipped, unknown = [], [], set()
     code, jobs, status, detail, session = 0, [], "ok", None, "reused"
     with sync_playwright() as p:

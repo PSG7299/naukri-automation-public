@@ -27,6 +27,12 @@
   ],
   "_title_exclude": "Skip jobs whose title contains any of these.",
   "company_exclude": [],
+  "_company_exclude": "Companies never to apply to (lowercase words), e.g. your current employer.",
+  "jd_red_flags": [
+    "\\b(service |employment )?bond\\b",
+    "(registration|processing|training|security|joining) (fee|fees|charges|deposit)"
+  ],
+  "_jd_red_flags": "Skip a job (Naukri and LinkedIn) if its description mentions any of these. Add e.g. \"rotational shifts?\" or \"contract to hire\" if you don't want those.",
   "locations_ok": [
     "pune",
     "remote",

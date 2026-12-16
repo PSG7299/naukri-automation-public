@@ -22,6 +22,7 @@ TEST_CFG = {
     "title_include": [r"pl\s*/?\s*sql", "data engineer", r"\betl\b"],
     "title_exclude": [r"\bdba\b", "manager", "speaker"],
     "company_exclude": [],
+    "jd_red_flags": [r"\bbond\b", "rotational shifts?"],
     "locations_ok": ["pune", "remote"],
     "cv_skills": [r"pl\s*/?\s*sql", r"\bsql\b", "oracle", "unix", "procedure"],
     "neutral_skills": ["communication", "team", "management$"],

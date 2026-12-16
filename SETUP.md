@@ -147,7 +147,14 @@ changes**), or in Notepad in your downloaded folder and push it.
 | `title_include` | Words a job title must contain, e.g. `"java"`, `"backend"` |
 | `title_exclude` | Words that rule a job out, e.g. `"manager"`, `"intern"` |
 | `locations_ok` | Cities you accept, lowercase, plus `"remote"` if you want remote jobs |
+| `company_exclude` | Companies never to apply to, e.g. your current employer |
+| `jd_red_flags` | Skip a job (Naukri and LinkedIn) if its **description** mentions any of these, e.g. `bond`, a registration fee, `rotational shifts?`, `contract to hire` |
 | `cv_skills` | **Every technical skill on your CV**, lowercase. A job is only applied to if 60% (`min_match`) of its skills are in this list. |
+
+In `naukri/naukri.json`, `rank_by_match` (default `true`) makes Naukri check every
+candidate job first and then apply to the **best CV matches first**. Jobs already
+applied to or ruled out are remembered in `applied-jobs/naukri-history.json`.
+The workflow commits that file, so the history isn't lost when GitHub's cache expires.
 | `skill_years` | Years per skill, e.g. `"\\bjava\\b": 3`. Answers "How many years in X?" and "Do you have experience in X?" (Yes if more than 0). Put more specific patterns first. |
 | `birth_date` | `"YYYY-MM-DD"`, or leave `null` |
 | `answers` | Each rule has a `_fill` hint. Replace `null` in `text` (and `choose`, for questions with buttons) with your answer. |
