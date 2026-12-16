@@ -76,3 +76,28 @@ def test_auto_yes_no_from_skill_years(cfg):
     assert text_of("Do you have hands-on experience with Unix?") == "Yes"
     assert text_of("Do you have experience with T-SQL?") == "No"
     assert text_of("Do you have experience in Kubernetes?") == "No"
+
+
+# ---------- Yes/No worked out from saved facts (never guessed) ----------
+YN = ["Yes", "No"]
+
+
+@pytest.mark.parametrize("q,wanted,want", [
+    ("exp in CP4D?", ["0", "0-1", "less than 1"], "No"),                        # 0 years -> No
+    ("Do you have experience in Unix?", ["3", "3"], "Yes"),                      # 3 years -> Yes
+    ("Are you currently residing in Pune or willing to relocate to Pune?", ["Pune"], "Yes"),
+    ("Is Accenture your current employer?", ["Accenture"], "Yes"),
+])
+def test_yes_no_from_facts(q, wanted, want):
+    assert YN[aj.pick(YN, wanted, q)] == want
+
+
+@pytest.mark.parametrize("q,wanted", [
+    ("Is your current CTC above 20 LPA?", ["17.7", "15-20", "above 15"]),       # salary numbers: no inference
+    ("Can you join within 30 days?", ["90", "90 days", "3 months"]),            # notice numbers: no inference
+    ("Are you currently residing in Bangalore?", ["Pune"]),                     # fact not in the question
+    ("Pick your city", ["Pune"]),                                               # options aren't Yes/No
+])
+def test_no_inference_without_a_fact(q, wanted):
+    opts = YN if q != "Pick your city" else ["Mumbai", "Delhi"]
+    assert aj.pick(opts, wanted, q) is None

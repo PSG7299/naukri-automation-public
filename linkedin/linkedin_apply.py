@@ -309,7 +309,7 @@ def fill_page(page, tag):
             placeholder = f["selectedIndex"] <= 0 or re.search(r"select an option", f["options"][f["selectedIndex"]] or "", re.I)
             rule = answer_of(q) if q else None
             if rule:
-                i = pick(f["options"], rule.get("choose") or [str(rule.get("text"))])
+                i = pick(f["options"], rule.get("choose") or [str(rule.get("text"))], q)
                 if i is not None:
                     el.select_option(index=i)
                     QA_LOG.append((tag, q[:150], f["options"][i]))
@@ -339,7 +339,7 @@ def fill_page(page, tag):
                     set_checked(inputs.nth(o["i"]), False)
             if any(o["required"] for o in opts) and not any(o["checked"] for o in opts):
                 rule = answer_of(q)
-                i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))]) if rule else None
+                i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))], q) if rule else None
                 if i is None:
                     raise Skip(f"unknown question: {q[:200]}")
                 set_checked(inputs.nth(opts[i]["i"]), True)
@@ -352,7 +352,7 @@ def fill_page(page, tag):
             if any(o["checked"] for o in opts):
                 continue
             raise Skip(f"unknown question: {q[:200]}")
-        i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))])
+        i = pick([o["opt"] for o in opts], rule.get("choose") or [str(rule.get("text"))], q)
         if i is None:
             raise Skip(f"no matching option for {q[:120]!r} in {[o['opt'] for o in opts]}")
         set_checked(inputs.nth(opts[i]["i"]), True)

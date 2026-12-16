@@ -311,7 +311,7 @@ def drawer_state(page):
     )
 
 
-def pick(options, wanted):
+def pick(options, wanted, question=""):
     for w in wanted:
         for i, o in enumerate(options):
             if o.strip().lower() == w.lower():
@@ -320,6 +320,29 @@ def pick(options, wanted):
         for i, o in enumerate(options):
             if w.lower() in o.lower():
                 return i
+    return yes_no_from_facts(options, wanted, question)
+
+
+def yes_no_from_facts(options, wanted, question=""):
+    """A Yes/No question whose saved answer is a fact, not Yes/No: work the
+    answer out from that fact instead of skipping the job. Never a guess:
+      - years of experience (e.g. 'exp in CP4D?' -> 0) -> No if 0, else Yes
+      - a saved fact the question names ('residing in Pune?' when your city
+        is Pune, 'Is Accenture your employer?') -> Yes; words only, never
+        numbers, so salary/notice ranges can't trigger it
+    Anything else stays unanswered."""
+    low = [o.strip().lower() for o in options]
+    if "yes" not in low or "no" not in low or not wanted:
+        return None
+    q = (question or "").lower()
+    first = str(wanted[0]).strip()
+    # years only: a salary or notice number says nothing about a Yes/No question
+    if re.fullmatch(r"\d+(\.\d+)?", first) and re.search(r"\bexp\b|experience|\byears?\b|\byrs\b|worked", q):
+        return low.index("yes" if float(first) > 0 else "no")
+    for w in wanted:
+        w = str(w).strip().lower()
+        if len(w) >= 3 and not re.search(r"\d", w) and re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", q):
+            return low.index("yes")
     return None
 
 
@@ -342,7 +365,7 @@ def answer_step(page, st, tag):
     QA_LOG.append((tag, st["question"][:150], str(rule.get("text") or rule.get("choose"))))
     d = page.locator(DRAWER).first
     if st["kind"] in ("radio", "checkbox", "chip"):
-        i = pick(st["options"], rule.get("choose") or [rule.get("text", "")])
+        i = pick(st["options"], rule.get("choose") or [rule.get("text", "")], st["question"])
         if i is None:
             raise Skip(f"no matching option for {st['question'][:120]!r} in {st['options']}")
         if st["kind"] == "chip":
