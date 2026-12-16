@@ -151,6 +151,15 @@ changes**), or in Notepad in your downloaded folder and push it.
 | `jd_red_flags` | Skip a job (Naukri and LinkedIn) if its **description** mentions any of these, e.g. `bond`, a registration fee, `rotational shifts?`, `contract to hire` |
 | `cv_skills` | **Every technical skill on your CV**, lowercase. A job is only applied to if 60% (`min_match`) of its skills are in this list. |
 
+**Yes/No answers worked out from your details** (`infer.py`): the bot compares
+the question with what you've saved, for questions about notice, salary,
+experience, age, percentage, city/relocation and degree. For example, "Can you
+join within 30 days?" with a 90-day notice gets No, and "Is your CTC above
+20 LPA?" with 17.7 gets No. Each answer is printed in the run log with its
+reason ("worked out: ... (your notice 90 days <= 30?)"). Questions it can't work
+out are still skipped, never guessed. An answer saved for that exact question
+wins, and `"infer_answers": false` turns this off.
+
 In `naukri/naukri.json`, `rank_by_match` (default `true`) makes Naukri check every
 candidate job first and then apply to the **best CV matches first**. Jobs already
 applied to or ruled out are remembered in `applied-jobs/naukri-history.json`.

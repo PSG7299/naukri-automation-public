@@ -38,6 +38,7 @@ FIELDS = {
     "Date of birth": ("Date of birth", "date", "any format, e.g. 20 May 1998 or 20/05/1998"),
     "Current city": ("Current city", "city", "e.g. Pune"),
     "LinkedIn profile URL": ("LinkedIn profile URL", "url", "e.g. linkedin.com/in/priya-sharma"),
+    "Gender": ("Gender", "gender", "Male / Female, or leave empty (jobs that require it are then skipped)"),
     "Total experience in years": ("Total experience (years)", "years", "e.g. 3.5 or 3 years 6 months"),
     "Current company": ("Current company", "title", "e.g. Infosys"),
     "Current designation": ("Current designation", "title", "e.g. Senior Software Engineer"),
@@ -205,6 +206,13 @@ def clean(kind, raw_value):
         if w and w[0] in NO:
             return "No", notes
         raise FormError("write yes or no")
+    if kind == "gender":
+        w = s.lower().strip(" .")
+        if w in ("m", "male", "man", "boy"):
+            return "Male", notes
+        if w in ("f", "female", "woman", "girl"):
+            return "Female", notes
+        return nice_case(s), notes
     if kind == "name":
         v = nice_case(s)
         if re.search(r"\d", v):

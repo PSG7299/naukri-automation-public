@@ -230,6 +230,9 @@ def details(cfg):
     set_text(cfg, "location", v, [v] if v else None)
     v = ask("LinkedIn profile URL", rule(cfg, "linkedin")["text"])
     set_text(cfg, "linkedin", v)
+    if rules(cfg, "gender"):  # asked, never guessed from the name
+        v = ask("Gender", rule(cfg, "gender")["text"], "Male / Female, or leave empty")
+        set_text(cfg, "gender", v, [v, v[:1]] if v else None)
 
     section("Work")
     v = ask("Total experience in years", p.get("total_years_text"), "e.g. 3 or 4.5")

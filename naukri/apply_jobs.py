@@ -26,6 +26,7 @@ from urllib.parse import quote
 
 from playwright.sync_api import sync_playwright
 
+import infer  # noqa: E402  (Yes/No answers worked out from your saved facts)
 import update_naukri  # noqa: E402  (session state for the run record)
 from update_naukri import (INTERACTIVE, SHOTS, Maintenance, check_blocked, check_maintenance,  # noqa: E402
                            ensure_session, goto, record, save_session, shot)
@@ -232,7 +233,30 @@ def collect_jobs(page, history):
 
 # ---------- answering the question drawer ----------
 
+INFERRED = set()  # questions already reported as worked out (printed once)
+
+
 def find_answer(question):
+    """Your saved answer for a question. Yes/No questions about salary, notice,
+    experience, age, city or degree are worked out from your saved facts first
+    (infer.py; 'infer_answers': false turns that off). An answer saved for this
+    exact question from a daily report always wins."""
+    q = question.lower()
+    for rule in CFG["answers"]:
+        if rule.get("_question") and rx_any(rule["match"], q):
+            return fill_age(rule)
+    if CFG.get("infer_answers", True):
+        r = infer.infer(question, CFG, rule_answer)
+        if r:
+            if question not in INFERRED:
+                INFERRED.add(question)
+                print(f"  worked out: {question[:90]!r} -> {r['text']} ({r['_why']})")
+            return r
+    return rule_answer(question)
+
+
+def rule_answer(question):
+    """Your saved rules only (no inference)."""
     q = question.lower()
     # "How many years of experience (in X)?" -> a number, before the yes/no rules.
     if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years"
