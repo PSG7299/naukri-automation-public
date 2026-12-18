@@ -77,7 +77,41 @@ class SessionExpired(RuntimeError):
 
 # ---------- browser ----------
 
+class ProfileBusy(RuntimeError):
+    pass
+
+
+_LOCK = None  # open lock file while this process uses the Chrome profile
+
+
+def lock_profile():
+    """One Chrome at a time on the bot's LinkedIn profile: a run, the sign-in
+    window (--login) and a local run must not share it (that can corrupt the
+    profile). The operating system releases the lock when the process ends,
+    even after a crash, so it can't get stuck."""
+    global _LOCK
+    if _LOCK is not None:
+        return
+    lock = PROFILE.parent / (PROFILE.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(lock, "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        raise ProfileBusy("Another LinkedIn run or the sign-in window is using the bot's Chrome profile; "
+                          "this run was skipped. Close it and run again.")
+    _LOCK = fh
+
+
 def open_browser(p, visible):
+    lock_profile()
     PROFILE.mkdir(parents=True, exist_ok=True)
     args = ["--disable-blink-features=AutomationControlled"]
     if not visible:
@@ -101,6 +135,10 @@ def check_session(page):
 
 
 def login_mode():
+    try:
+        lock_profile()
+    except ProfileBusy:
+        sys.exit("A LinkedIn run is using the bot's Chrome profile right now. Wait for it to finish, then sign in again.")
     with sync_playwright() as p:
         ctx, page = open_browser(p, visible=True)
         page.goto("https://www.linkedin.com/login", wait_until="domcontentloaded")
@@ -468,9 +506,40 @@ def run_form(page, tag):
     raise Skip("too many form pages")
 
 
+WORD_NUMBERS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split())}
+YEARS_RX = re.compile(r"(?<![\d.])(\d{1,2})(?:\.\d)?\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b", re.I)
+EXP_WORDS = re.compile(r"experience|\bexp\b|expertise|hands[- ]on|working (in|with|on)|background in", re.I)
+NEED_WORDS = re.compile(r"minimum|at least|\bmin\b|required|requires?|must have|looking for|candidates? with", re.I)
+NOT_A_REQUIREMENT = re.compile(r"\b(ago|old|in business|founded|established|since|history|legacy|anniversary|serving"
+                               r"|of (excellence|service|trust|operations|presence))\b", re.I)
+PREFERRED = re.compile(r"prefer|nice to have|good to have|ideally|bonus|added advantage|desirable", re.I)
+OVERALL = re.compile(r"\b(overall|total|relevant|professional|industry|it)\b", re.I)
+
+
 def min_years(jd):
-    m = re.search(r"(\d{1,2})\s*(?:\+|-|–|to)?\s*(\d{1,2})?\s*\+?\s*(?:years|yrs)", jd, re.I)
-    return int(m.group(1)) if m and int(m.group(1)) <= 30 else None
+    """Years of experience the job asks for, or None.
+
+    Only numbers about experience count ('3-5 years of experience',
+    'Experience: 4-6 yrs', 'minimum five years'); company history ('25 years
+    in business'), 'preferred / nice to have' lines and numbers over 30 are
+    ignored. If an overall/total requirement is stated, that one is used;
+    otherwise the highest minimum among the experience mentions."""
+    text = re.sub(r"\b(" + "|".join(WORD_NUMBERS) + r")\b(?=\s*\+?\s*(?:\(\d+\)\s*)?(?:years?|yrs?)\b)",
+                  lambda m: str(WORD_NUMBERS[m.group(1).lower()]), jd or "", flags=re.I)
+    overall, other = [], []
+    for m in YEARS_RX.finditer(text):
+        n = int(m.group(1))
+        before, after = text[max(0, m.start() - 45):m.start()], text[m.end():m.end() + 60]
+        if n > 30 or NOT_A_REQUIREMENT.search(after[:35]) or NOT_A_REQUIREMENT.search(before[-20:]):
+            continue
+        if PREFERRED.search(before[-40:]) or PREFERRED.search(after[:25]):
+            continue
+        if not (EXP_WORDS.search(after) or EXP_WORDS.search(before[-30:]) or NEED_WORDS.search(before)):
+            continue
+        (overall if OVERALL.search(before[-25:] + " " + after[:30]) else other).append(n)
+    found = overall or other
+    return max(found) if found else None
 
 
 def apply_job(page, job, tag):
@@ -527,6 +596,13 @@ def main():
         history = {}
     final = ("already applied", "no Easy Apply", "low CV match", "needs ", "red flag")
     applied, skipped, unknown = [], [], set()
+    try:
+        lock_profile()
+    except ProfileBusy as e:
+        print(f"SKIPPED: {e}")
+        record_apply("linkedin-apply", "skipped", 0, None, applied, skipped, unknown, str(e))
+        write_report(applied, skipped, unknown, title="LinkedIn Easy Apply")
+        return
     code, jobs, status, detail, session = 0, [], "ok", None, "reused"
     with sync_playwright() as p:
         ctx, page = open_browser(p, visible=os.environ.get("INTERACTIVE") == "1")

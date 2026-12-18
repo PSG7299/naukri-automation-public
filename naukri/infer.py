@@ -27,6 +27,13 @@ CMP = [  # (pattern, operator); more specific phrases first
 ]
 NUM = r"(\d+(?:\.\d+)?)"
 CITY_WORDS = r"[a-z][a-z .]{1,30}?"
+# Places the location check may act on (plus your own city and accepted cities);
+# anything else ("the country which you are applying") is left to your rules.
+KNOWN_CITIES = {"pune", "mumbai", "navi mumbai", "thane", "bangalore", "bengaluru", "hyderabad", "chennai", "delhi",
+                "new delhi", "noida", "greater noida", "gurgaon", "gurugram", "kolkata", "ahmedabad", "jaipur",
+                "chandigarh", "mohali", "indore", "nagpur", "nashik", "kochi", "cochin", "coimbatore", "trivandrum",
+                "thiruvananthapuram", "mysore", "mysuru", "vadodara", "surat", "lucknow", "bhubaneswar", "visakhapatnam",
+                "vizag", "mangalore", "goa", "aurangabad", "kolhapur", "bhopal", "patna", "ranchi", "ncr", "delhi ncr"}
 BACHELOR = r"\bb\.?\s?tech\b|\bb\.?\s?e\b\.?|\bbachelor|\bb\.?\s?sc\b|\bbca\b|\bb\.?\s?com\b|\bb\.?\s?a\b\.?|\bgraduat"
 MASTER = r"\bm\.?\s?tech\b|\bm\.?\s?e\b\.?|\bmaster|\bm\.?\s?sc\b|\bmca\b|\bmba\b|\bpgdm\b|\bpost[- ]?graduat|\bm\.?\s?com\b"
 
@@ -103,6 +110,11 @@ class Facts:
 
     def percentage(self):
         return _num(self.text("What is your graduation percentage?"))
+
+    def is_place(self, city):
+        ok = [c.lower() for c in self.cfg.get("locations_ok", [])]
+        here = self.city() or ""
+        return city in KNOWN_CITIES or (here and (city == here or here in city)) or any(re.fullmatch(p, city) for p in ok)
 
     def accepted_city(self, city):
         ok = [c.lower() for c in self.cfg.get("locations_ok", [])]
@@ -218,6 +230,7 @@ def location_answer(q, f):
         city = re.sub(r"\s*(office|location)$", "", m.group(1).strip())
         if city not in ("home", "office", "the office", "site", "client site"):
             parts.append(("work", city))
+    parts = [(kind, city) for kind, city in parts if f.is_place(city)]  # real place names only
     if not parts or not here:
         return None
     answers, why = [], []
@@ -261,7 +274,35 @@ def degree_answer(q, f):
     return None
 
 
-CHECKS = (ctc_answer, notice_answer, age_answer, percentage_answer, experience_answer, location_answer, degree_answer)
+def resigned_answer(q, f):
+    """'Have you resigned?' follows your 'serving notice' answer."""
+    if not re.search(r"\bresign(ed)?\b|\bput (in|down) (your )?papers\b", q):
+        return None
+    t = (f.text("Are you currently serving notice?") or "").lower()
+    if t.startswith("no"):
+        return _yes(False, "you are not serving notice")
+    if t.startswith("yes"):
+        return _yes(True, "you are serving notice")
+    return None
+
+
+def skill_answer(q, f):
+    """'Have you built/worked on/used X?' -> Yes if your saved years for X are above 0, else No.
+    Only for skills in your years-per-skill list; certifications and numbers are left alone."""
+    if re.search(r"certif|\d", q) or not re.search(
+            r"\bhave you\b.*\b(built|developed|implemented|designed|worked|used|handled|managed|configured|created)\b"
+            r"|\b(do|did) you (have|possess)\b.*\b(experience|exposure|knowledge|hands[- ]on)\b"
+            r"|\bhave you (got )?(any )?(experience|exposure|hands[- ]on)\b", q):
+        return None
+    for pat, yrs in f.cfg.get("skill_years", {}).items():
+        m = re.search(pat, q, re.I)
+        if m:
+            return _yes(float(yrs) > 0, f"your experience in '{m.group(0)}': {float(yrs):g} years")
+    return None
+
+
+CHECKS = (ctc_answer, notice_answer, age_answer, percentage_answer, experience_answer, location_answer, degree_answer,
+          resigned_answer, skill_answer)
 
 
 def infer(question, cfg, rule_answer):

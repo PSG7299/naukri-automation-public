@@ -96,3 +96,21 @@ def test_jobs_in_history_are_not_collected_again(browser, cfg, monkeypatch):
     page.route("https://www.naukri.com/**", lambda r: r.fulfill(status=200, content_type="text/html", body=RESULTS))
     assert aj.collect_jobs(page, history={"1": "2026-12-15 applied"}) == []
     page.close()
+
+
+DRAWER_TEXT_WITH_SKIP = """<div class="chatbot_DrawerContentWrapper"><ul><li class="botItem">What is your current CTC in Lacs per annum?</li></ul>
+<input type="radio" id="s1" name="x"><label for="s1">Skip this question</label>
+<div contenteditable="true" style="width:200px;height:20px"></div></div>"""
+DRAWER_RADIOS_AND_SKIP = """<div class="chatbot_DrawerContentWrapper"><ul><li class="botItem">Are you open to relocate?</li></ul>
+<input type="radio" id="a" name="x"><label for="a">Yes</label><input type="radio" id="b" name="x"><label for="b">No</label>
+<input type="radio" id="c" name="x"><label for="c">Skip this question</label></div>"""
+
+
+def test_text_question_with_only_a_skip_radio_is_a_text_question(browser):
+    page = browser.new_page()
+    page.set_content(DRAWER_TEXT_WITH_SKIP)
+    assert aj.drawer_state(page)["kind"] == "text"
+    page.set_content(DRAWER_RADIOS_AND_SKIP)  # real choices keep their order (Skip stays last)
+    st = aj.drawer_state(page)
+    assert st["kind"] == "radio" and st["options"] == ["Yes", "No", "Skip this question"]
+    page.close()

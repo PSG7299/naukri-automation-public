@@ -323,6 +323,10 @@ def drawer_state(page):
         const chips = [...d.querySelectorAll("[class*='chatbot_Chip'], [class*='chipItem'], [class*='suggestedChip']")]
             .filter(vis).filter(c => !/skip this question/i.test(c.innerText));
         const label = i => (d.querySelector(`label[for="${i.id}"]`)?.innerText || i.value || i.parentElement.innerText || '').trim();
+        // a text question with only a "Skip this question" radio next to the box is still a text question
+        const onlySkip = l => l.length && l.every(i => /skip this question/i.test(label(i)));
+        if (onlySkip(radios)) radios.length = 0;
+        if (onlySkip(checks)) checks.length = 0;
         let kind = 'text', options = [];
         if (radios.length) { kind = 'radio'; options = radios.map(label); }
         else if (checks.length) { kind = 'checkbox'; options = checks.map(label); }
@@ -340,11 +344,36 @@ def pick(options, wanted, question=""):
         for i, o in enumerate(options):
             if o.strip().lower() == w.lower():
                 return i
+    # years vs ranges before the loose match: '1' must not pick 'Less than 1 year'
+    i = range_pick(options, wanted, question)
+    if i is not None:
+        return i
     for w in wanted:
         for i, o in enumerate(options):
             if w.lower() in o.lower():
                 return i
     return yes_no_from_facts(options, wanted, question)
+
+
+def range_pick(options, wanted, question=""):
+    """Years of experience vs range options ('Less than 3 years', '3-5 years',
+    'More than 5 years', '5+'): the option whose range holds your number."""
+    first = str(wanted[0]).strip() if wanted else ""
+    if not re.fullmatch(r"\d+(\.\d+)?", first) or not re.search(r"\bexp|experience|\byears?\b|\byrs\b", question or "", re.I):
+        return None
+    n = float(first)
+    for i, o in enumerate(options):
+        t = o.lower().replace("\u2013", "-").replace("\u2014", "-").replace("\ufffd", "-")
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)", t)
+        if m and float(m.group(1)) <= n <= float(m.group(2)):
+            return i
+        m = re.search(r"(less than|under|below|fewer than|up ?to)\s*(\d+(?:\.\d+)?)", t)
+        if m and (n < float(m.group(2)) or (m.group(1).startswith("up") and n <= float(m.group(2)))):
+            return i
+        m = re.search(r"(more than|over|above|greater than)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*\+", t)
+        if m and ((m.group(2) and n > float(m.group(2))) or (m.group(3) and n >= float(m.group(3)))):
+            return i
+    return None
 
 
 def yes_no_from_facts(options, wanted, question=""):

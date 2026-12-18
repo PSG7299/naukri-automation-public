@@ -101,3 +101,14 @@ def test_yes_no_from_facts(q, wanted, want):
 def test_no_inference_without_a_fact(q, wanted):
     opts = YN if q != "Pick your city" else ["Mumbai", "Delhi"]
     assert aj.pick(opts, wanted, q) is None
+
+
+@pytest.mark.parametrize("wanted,opts,want", [
+    ("1", ["Less than 1 year", "1-2 years", "3+ years"], "1-2 years"),       # '1' must not pick 'Less than 1'
+    ("5", ["Less than 3 years", "3–5 years", "More than 5 years"], "3–5 years"),
+    ("5.5", ["0-2", "3-5", "5-8", "8+"], "5-8"),
+    ("9", ["0-2", "3-5", "5-8", "8+"], "8+"),
+    ("0", ["Less than 1 year", "1-2 years"], "Less than 1 year"),
+])
+def test_years_pick_the_matching_range(wanted, opts, want):
+    assert opts[aj.pick(opts, [wanted], "How many years of experience do you have in X?")] == want

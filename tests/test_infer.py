@@ -87,3 +87,28 @@ def test_can_be_turned_off(prof):
     prof["infer_answers"] = False
     r = aj.find_answer("Can you join within 30 days?")
     assert r is None or "_why" not in r
+
+
+def test_only_real_places_count_as_locations(prof):
+    """'work in the country which you are applying' is not a city: left to the saved rules."""
+    for q in ["Are you legally authorized to work in the country which you are applying?",
+              "Are you willing to work in the UK?"]:
+        assert infer.infer(q, prof, aj.rule_answer) is None
+
+
+def test_resigned_follows_serving_notice(prof):
+    assert aj.find_answer("NOTICE PERIOD? have you resigned")["text"] == "No"   # test profile: not serving
+
+
+@pytest.mark.parametrize("q,want", [
+    ("Have you worked on Oracle PL/SQL?", "Yes"),                     # 5 years
+    ("Have you personally built integrations on Oracle EBS?", "No"),  # e-business: 0 years
+    ("Have you used Unix?", "Yes"),
+])
+def test_have_you_worked_with_a_listed_skill(prof, q, want):
+    assert aj.find_answer(q)["text"] == want
+
+
+def test_unlisted_skill_or_certification_is_not_worked_out(prof):
+    for q in ["Have you worked on Kubernetes?", "Have you done an Oracle certification?"]:
+        assert infer.infer(q, prof, aj.rule_answer) is None
