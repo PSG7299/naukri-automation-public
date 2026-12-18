@@ -35,7 +35,8 @@ for _p in (_here, _here.parent / "naukri"):
         break
 
 import apply_jobs as aj  # noqa: E402
-from apply_jobs import CFG, QA_LOG, Skip, find_answer, pick, record_apply, rx_any, score_skills, write_report  # noqa: E402
+from answers import find_answer, pick, rx_any  # noqa: E402  (screening questions; shared with Naukri)
+from apply_jobs import CFG, QA_LOG, Skip, record_apply, score_skills, write_report  # noqa: E402
 
 FOUND = 0  # job cards seen in search results (run record)
 from update_naukri import SHOTS, shot

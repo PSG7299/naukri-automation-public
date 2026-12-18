@@ -1,0 +1,160 @@
+"""Answering screening questions, shared by the Naukri and LinkedIn bots.
+
+  find_answer(question)   your saved answer; Yes/No questions about salary,
+                          notice, experience, age, city or degree are worked
+                          out from your saved facts first (infer.py)
+  rule_answer(question)   your saved rules only
+  pick(options, wanted)   which option to choose (exact, years-in-range,
+                          contains, or Yes/No worked out from a saved fact)
+
+Nothing here is guessed: a question with no saved or worked-out answer
+returns None and the job is skipped. CFG is set by apply_jobs.py when it
+loads the config.
+"""
+import json  # noqa: F401
+import re
+import time  # noqa: F401
+
+import infer
+
+CFG = {}
+
+
+def rx_any(patterns, text):
+    return any(re.search(p, text, re.I) for p in patterns)
+
+
+INFERRED = set()  # questions already reported as worked out (printed once)
+
+
+def find_answer(question):
+    """Your saved answer for a question. Yes/No questions about salary, notice,
+    experience, age, city or degree are worked out from your saved facts first
+    (infer.py; 'infer_answers': false turns that off). An answer saved for this
+    exact question from a daily report always wins."""
+    q = question.lower()
+    for rule in CFG["answers"]:
+        if rule.get("_question") and rx_any(rule["match"], q):
+            return fill_age(rule)
+    if CFG.get("infer_answers", True):
+        r = infer.infer(question, CFG, rule_answer)
+        if r:
+            if question not in INFERRED:
+                INFERRED.add(question)
+                print(f"  worked out: {question[:90]!r} -> {r['text']} ({r['_why']})")
+            return r
+    return rule_answer(question)
+
+
+def rule_answer(question):
+    """Your saved rules only (no inference)."""
+    q = question.lower()
+    # "How many years of experience (in X)?" -> a number, before the yes/no rules.
+    if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years"
+                 r"|\b(total|overall) (work |professional |it )?experience\b|\bexp\.? (in|with|on)\b", q):
+        skill_part = re.search(r"\b(in|with|on|using|of working)\b (?!years)(.+)", q)
+        if skill_part:
+            for pat, yrs in CFG["skill_years"].items():
+                if re.search(pat, skill_part.group(2), re.I):
+                    return {"text": str(yrs), "choose": [str(yrs), str(int(yrs))]}
+        # Total experience only when no specific skill is named ("... in total",
+        # "... in the IT industry"); LinkedIn's "years of work experience do you
+        # have with X" is about X, not the total.
+        generic = not skill_part or re.match(
+            r"\s*(total|overall|the it industry|it industry|it\b|software|the industry|this (field|domain|role)"
+            r"|your career|professional|work\b|all)", skill_part.group(2))
+        if generic or re.search(r"\btotal\b|\boverall\b", q):
+            t = CFG["total_years_text"]
+            return {"text": t, "choose": [t, str(int(float(t)))]}
+        if CFG.get("default_skill_years") is not None:
+            d = str(CFG["default_skill_years"])
+            return {"text": d, "choose": [d, "0-1", "less than 1", "no experience", "none"]}
+        return None
+    # Optional: "Do you have experience in X?" -> Yes/No from skill_years.
+    yes_no = CFG.get("auto_yes_no_from_skills") and re.search(YES_NO_RX, q) and "certif" not in q
+    if yes_no:
+        for pat, yrs in CFG["skill_years"].items():
+            if re.search(pat, q, re.I):
+                return {"text": "Yes" if yrs > 0 else "No", "choose": ["Yes" if yrs > 0 else "No"]}
+    for rule in CFG["answers"]:
+        if rx_any(rule["match"], q):
+            return fill_age(rule)
+    if yes_no:
+        return {"text": "No", "choose": ["No"]}
+    return None
+
+
+YES_NO_RX = (r"hands[- ]on|worked (on|with)|experience (in|with|on)|familiar(ity)? with|knowledge (of|in)"
+             r"|proficien|do you have .*(experience|knowledge|exposure)")
+
+
+def fill_age(rule):
+    """Replace {age} with the current age computed from birth_date."""
+    if "{age}" not in json.dumps(rule):
+        return rule
+    if not CFG.get("birth_date"):
+        return {"text": None, "choose": None}
+    y, m, d = map(int, CFG["birth_date"].split("-"))
+    t = time.localtime()
+    age = str(t.tm_year - y - ((t.tm_mon, t.tm_mday) < (m, d)))
+    return json.loads(json.dumps(rule).replace("{age}", age))
+
+
+def pick(options, wanted, question=""):
+    for w in wanted:
+        for i, o in enumerate(options):
+            if o.strip().lower() == w.lower():
+                return i
+    # years vs ranges before the loose match: '1' must not pick 'Less than 1 year'
+    i = range_pick(options, wanted, question)
+    if i is not None:
+        return i
+    for w in wanted:
+        for i, o in enumerate(options):
+            if w.lower() in o.lower():
+                return i
+    return yes_no_from_facts(options, wanted, question)
+
+
+def range_pick(options, wanted, question=""):
+    """Years of experience vs range options ('Less than 3 years', '3-5 years',
+    'More than 5 years', '5+'): the option whose range holds your number."""
+    first = str(wanted[0]).strip() if wanted else ""
+    if not re.fullmatch(r"\d+(\.\d+)?", first) or not re.search(r"\bexp|experience|\byears?\b|\byrs\b", question or "", re.I):
+        return None
+    n = float(first)
+    for i, o in enumerate(options):
+        t = o.lower().replace("\u2013", "-").replace("\u2014", "-").replace("\ufffd", "-")
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)", t)
+        if m and float(m.group(1)) <= n <= float(m.group(2)):
+            return i
+        m = re.search(r"(less than|under|below|fewer than|up ?to)\s*(\d+(?:\.\d+)?)", t)
+        if m and (n < float(m.group(2)) or (m.group(1).startswith("up") and n <= float(m.group(2)))):
+            return i
+        m = re.search(r"(more than|over|above|greater than)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*\+", t)
+        if m and ((m.group(2) and n > float(m.group(2))) or (m.group(3) and n >= float(m.group(3)))):
+            return i
+    return None
+
+
+def yes_no_from_facts(options, wanted, question=""):
+    """A Yes/No question whose saved answer is a fact, not Yes/No: work the
+    answer out from that fact instead of skipping the job. Never a guess:
+      - years of experience (e.g. 'exp in CP4D?' -> 0) -> No if 0, else Yes
+      - a saved fact the question names ('residing in Pune?' when your city
+        is Pune, 'Is Accenture your employer?') -> Yes; words only, never
+        numbers, so salary/notice ranges can't trigger it
+    Anything else stays unanswered."""
+    low = [o.strip().lower() for o in options]
+    if "yes" not in low or "no" not in low or not wanted:
+        return None
+    q = (question or "").lower()
+    first = str(wanted[0]).strip()
+    # years only: a salary or notice number says nothing about a Yes/No question
+    if re.fullmatch(r"\d+(\.\d+)?", first) and re.search(r"\bexp\b|experience|\byears?\b|\byrs\b|worked", q):
+        return low.index("yes" if float(first) > 0 else "no")
+    for w in wanted:
+        w = str(w).strip().lower()
+        if len(w) >= 3 and not re.search(r"\d", w) and re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", q):
+            return low.index("yes")
+    return None

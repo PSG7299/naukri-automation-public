@@ -61,6 +61,8 @@ def cfg(monkeypatch):
     import apply_jobs
     c = copy.deepcopy(TEST_CFG)
     monkeypatch.setattr(apply_jobs, "CFG", c)
+    import answers
+    monkeypatch.setattr(answers, "CFG", c)
     try:
         import linkedin_apply
         monkeypatch.setattr(linkedin_apply, "CFG", c)
