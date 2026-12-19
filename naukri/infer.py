@@ -222,7 +222,7 @@ def location_answer(q, f):
     """'residing in X', 'relocate to X', 'work from X office' (several joined by 'or')."""
     here = f.city()
     parts = []
-    for m in re.finditer(r"\b(?:resid(?:e|ing)|based|located|living|live|staying|stay)\s+(?:in|at|out of)\s+(" + CITY_WORDS + r")(?=\s*(?:\?|,|\bor\b|\band\b|$|\.))", q):
+    for m in re.finditer(r"\b(?:resid(?:e|ing)|based|located|living|live|staying|stay)\s+(?:in|at|out of|out in|out at|from)\s+(" + CITY_WORDS + r")(?=\s*(?:\?|,|\bor\b|\band\b|$|\.))", q):
         parts.append(("in", m.group(1).strip()))
     for m in re.finditer(r"\brelocat\w*\s+(?:to|in)\s+(" + CITY_WORDS + r")(?=\s*(?:\?|,|\bor\b|\band\b|$|\.))", q):
         parts.append(("relocate", m.group(1).strip()))

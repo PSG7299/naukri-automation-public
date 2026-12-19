@@ -36,6 +36,9 @@ def find_answer(question):
     for rule in CFG["answers"]:
         if rule.get("_question") and rx_any(rule["match"], q):
             return fill_age(rule)
+    r = rating_answer(question)
+    if r:
+        return r
     if CFG.get("infer_answers", True):
         r = infer.infer(question, CFG, rule_answer)
         if r:
@@ -46,9 +49,59 @@ def find_answer(question):
     return rule_answer(question)
 
 
+RATE_RX = re.compile(r"\b(rate|rating|scale of|out of \d+|on a scale|score yourself|grade yourself|/\s*(5|10|100)\b)", re.I)
+SOFT_RX = re.compile(r"communicat|analytic|problem[- ]?solving|logical|leadership|team ?(work|player)|interpersonal|presentation"
+                     r"|english|soft skills?|attitude|learning|time management|stakeholder|written|verbal|confidence|adaptab", re.I)
+
+
+def rating_scale(q):
+    """The top of the scale a question uses: 5, 10 (default) or 100."""
+    m = re.search(r"out of (\d+)|/\s*(\d+)\b|\b\d+\s*(?:-|to)\s*(\d+)\b|scale of (?:\d+\s*(?:-|to)\s*)?(\d+)|(\d+)[- ]?(?:point|star)", q)
+    top = next((int(g) for g in (m.groups() if m else ()) if g), 10)
+    return top if top in (5, 10, 100) else 10
+
+
+def rating_answer(question):
+    """'Rate yourself ...' from 'self_ratings' (on a 1-10 scale, converted to the
+    question's scale): soft skills -> soft_skills, a skill listed in 'skills' -> its
+    number, any other technology -> other_tech. Not set up: None (unanswered)."""
+    sr = CFG.get("self_ratings")
+    q = question.lower()
+    if not sr or not RATE_RX.search(q):
+        return None
+    if SOFT_RX.search(q):
+        v10, what = sr.get("soft_skills"), "soft skill"
+    else:
+        v10, what = None, None
+        for pat, n in sr.get("skills", {}).items():
+            m = re.search(pat, q, re.I)
+            if m:
+                v10, what = n, m.group(0)
+                break
+        if v10 is None:
+            v10, what = sr.get("other_tech"), "other technology"
+    if v10 is None:
+        return None
+    top = rating_scale(q)
+    v = int(float(v10) * top / 10 + 0.5)  # 8/10 -> 4/5 -> 80/100; 5/10 -> 3/5 (rounded up)
+    f = float(v10) / 10
+    words = (["Expert", "Excellent", "Outstanding"] if f >= 0.9 else
+             ["Advanced", "Very good", "Proficient", "Good", "Strong"] if f >= 0.7 else
+             ["Intermediate", "Average", "Moderate", "Good", "Fair"] if f >= 0.5 else
+             ["Beginner", "Basic", "Fair", "Novice"])
+    return {"text": str(v), "choose": [str(v), f"{v}/{top}", f"{v} / {top}"] + words,
+            "_why": f"self-rating for {what}: {v10}/10 -> {v}/{top}"}
+
+
 def rule_answer(question):
     """Your saved rules only (no inference)."""
     q = question.lower()
+    # LinkedIn splits experience into years + "additional months": 5.5 years -> 6 months
+    if re.search(r"additional months|months of (total |overall )?experience|experience in months", q) \
+            and not re.search(r"\bin\b (?!months)\w", q.split("experience", 1)[-1]) and CFG.get("total_years_text"):
+        t = float(CFG["total_years_text"])
+        m = round((t - int(t)) * 12) if "additional" in q else round(t * 12)
+        return {"text": str(m), "choose": [str(m)]}
     # "How many years of experience (in X)?" -> a number, before the yes/no rules.
     if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years"
                  r"|\b(total|overall) (work |professional |it )?experience\b|\bexp\.? (in|with|on)\b", q):

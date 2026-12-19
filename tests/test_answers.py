@@ -112,3 +112,42 @@ def test_no_inference_without_a_fact(q, wanted):
 ])
 def test_years_pick_the_matching_range(wanted, opts, want):
     assert opts[aj.pick(opts, [wanted], "How many years of experience do you have in X?")] == want
+
+
+@pytest.mark.parametrize("q,want", [
+    ("Please select your total additional months of experience:", "6"),   # 5.5 years = 5 years + 6 months
+    ("Total experience in months", "66"),
+])
+def test_experience_in_months(cfg, q, want):
+    cfg["total_years_text"] = "5.5"
+    assert aj.find_answer(q)["text"] == want
+
+
+RATINGS = {"soft_skills": 8, "skills": {r"pl\s*/?\s*sql|plsql": 8}, "other_tech": 5}
+
+
+@pytest.mark.parametrize("q,want", [
+    ("how much you will rate communication out of 10?", "8"),
+    ("Rate your analytical skills on a scale of 1-5", "4"),
+    ("How much will you rate yourself in PL/SQL?", "8"),
+    ("Rate yourself in PL/SQL out of 100", "80"),
+    ("How would you rate your Python skills (1-10)?", "5"),
+    ("Rate your proficiency in Snowflake out of 5", "3"),      # 2.5 rounded up
+])
+def test_self_ratings(cfg, q, want):
+    cfg["self_ratings"] = RATINGS
+    assert aj.find_answer(q)["text"] == want
+
+
+def test_self_rating_words(cfg):
+    cfg["self_ratings"] = RATINGS
+    levels = ["Beginner", "Intermediate", "Advanced", "Expert"]
+    for q, want in [("Rate your knowledge of Informatica", "Intermediate"), ("Rate your English communication", "Advanced")]:
+        r = aj.find_answer(q)
+        assert levels[aj.pick(levels, r["choose"], q)] == want
+
+
+def test_no_self_ratings_set_up_means_unanswered(cfg):
+    import answers
+    cfg.pop("self_ratings", None)
+    assert answers.rating_answer("Rate yourself in PL/SQL out of 10") is None
