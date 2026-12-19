@@ -33,15 +33,16 @@ from update_naukri import (INTERACTIVE, SHOTS, Maintenance, check_blocked, check
 FOUND = 0  # job cards seen in search results (run record)
 
 def load_config(here=None):
-    """One file (APPLY_CONFIG or apply_config.json next to this script), or the
+    """One file (APPLY_CONFIG, or apply_config.json next to this script or one folder up), or the
     template layout: profile.json (shared) + naukri/naukri.json + linkedin/linkedin.json.
     `here` = the folder holding this script (tests pass another one)."""
     here = Path(here or Path(__file__).resolve().parent)
     read = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
     if os.environ.get("APPLY_CONFIG") and here == Path(__file__).resolve().parent:
         return read(os.environ["APPLY_CONFIG"])
-    if (here / "apply_config.json").is_file():
-        return read(here / "apply_config.json")
+    for d in (here, here.parent):  # flat layout, or naukri/ with apply_config.json at the repo root
+        if (d / "apply_config.json").is_file():
+            return read(d / "apply_config.json")
     root = here.parent if (here.parent / "profile.json").is_file() else here
     cfg = read(root / "profile.json")
     if (root / "naukri" / "naukri.json").is_file():
@@ -321,6 +322,46 @@ def applied_ok(page):
     return bool(SUCCESS_RX.search(body)) or "saveApply" in page.url or "/myapply" in page.url
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent if Path(__file__).resolve().parent.name == "naukri" \
+    else Path(__file__).resolve().parent  # where cv/ and my-details/ are
+SETUP_DIR = REPO_ROOT / "setup"  # CV reading lives in setup/details_form.py
+
+
+def find_cv():
+    """Newest PDF/Word file in cv/ (committed to your private repo) or my-details/ (PC only)."""
+    for folder in (REPO_ROOT / "cv", REPO_ROOT / "my-details"):
+        if folder.is_dir():
+            files = [f for f in folder.iterdir() if f.suffix.lower() in (".pdf", ".docx") and not f.name.startswith("~$")]
+            if files:
+                return max(files, key=lambda f: f.stat().st_mtime)
+    return None
+
+
+def add_cv_skills(cfg=None):
+    """Skills your CV mentions that cv_skills doesn't cover are added for this run's
+    job matching (not for answers). 'cv_skills_from_cv': false turns it off."""
+    cfg = CFG if cfg is None else cfg
+    cv = find_cv() if cfg.get("cv_skills_from_cv", True) else None
+    if not cv:
+        return []
+    try:
+        if str(SETUP_DIR) not in sys.path:
+            sys.path.insert(0, str(SETUP_DIR))
+        import details_form
+        import profile_wizard
+        text = details_form.cv_text(cv)
+        if len(text.strip()) < 200:
+            print(f"CV {cv.name}: almost no text (a scanned image?), so no skills were read from it")
+            return []
+        new = [s for s in details_form.cv_skills(text) if not rx_any(cfg["cv_skills"], s)]
+    except Exception as e:
+        print(f"CV {cv.name}: couldn't read it ({type(e).__name__}: {e}); matching uses your settings only")
+        return []
+    cfg["cv_skills"] = list(cfg["cv_skills"]) + [profile_wizard.skill_pattern(s) for s in new]
+    print(f"CV {cv.name}: {len(new)} more skill(s) for matching" + (f": {', '.join(new)}" if new else ""))
+    return new
+
+
 def score_skills(chips, jd_text):
     """Share of the job's technical skills that appear in the CV.
 
@@ -547,6 +588,7 @@ def main():
     if not CFG.get("enabled", True):
         print('Auto-apply is off. Fill in apply_config.json, then set "enabled": true.')
         return
+    add_cv_skills()
     email, password = os.environ.get("NAUKRI_EMAIL"), os.environ.get("NAUKRI_PASSWORD")
     if not email or not password:
         sys.exit("Set NAUKRI_EMAIL and NAUKRI_PASSWORD.")

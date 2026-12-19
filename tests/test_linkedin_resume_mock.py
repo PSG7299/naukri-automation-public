@@ -96,3 +96,14 @@ def test_dry_run_does_not_upload(browser, cv, monkeypatch):
         la.run_form(page, "t3")
     assert page.eval_on_selector("#up", "e => e.files.length") == 0  # nothing attached
     page.close()
+
+
+def test_cv_folder_is_used_before_my_details(tmp_path, monkeypatch):
+    monkeypatch.delenv("CV_FILE", raising=False)
+    monkeypatch.setattr(la, "_here", tmp_path / "linkedin")
+    (tmp_path / "linkedin").mkdir()
+    (tmp_path / "my-details").mkdir()
+    (tmp_path / "cv").mkdir()
+    (tmp_path / "my-details" / "old.pdf").write_bytes(b"%PDF")
+    (tmp_path / "cv" / "Resume.pdf").write_bytes(b"%PDF")
+    assert la.cv_file() == tmp_path / "cv" / "Resume.pdf"

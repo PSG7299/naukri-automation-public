@@ -54,12 +54,11 @@ RESUME_ERR = re.compile(r"resume|\bcv\b|upload", re.I)
 
 def cv_file():
     """CV for 'please upload your resume' steps: $CV_FILE, else the newest
-    PDF/Word file in my-details/ (next to this file, or one folder up in the
-    template). It stays on this PC; my-details/ is in .gitignore."""
+    PDF/Word file in cv/ (in your private repo) or my-details/ (PC only)."""
     env = os.environ.get("CV_FILE")
     if env and Path(env).is_file():
         return Path(env)
-    for folder in (_here / "my-details", _here.parent / "my-details"):
+    for folder in (_here / "cv", _here.parent / "cv", _here / "my-details", _here.parent / "my-details"):
         if folder.is_dir():
             files = [f for f in folder.iterdir()
                      if f.suffix.lower() in (".pdf", ".docx") and not f.name.startswith("~$")]
@@ -597,6 +596,7 @@ def main():
         history = {}
     final = ("already applied", "no Easy Apply", "low CV match", "needs ", "red flag")
     applied, skipped, unknown = [], [], set()
+    aj.add_cv_skills(CFG)
     try:
         lock_profile()
     except ProfileBusy as e:

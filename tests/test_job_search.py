@@ -114,3 +114,32 @@ def test_text_question_with_only_a_skip_radio_is_a_text_question(browser):
     st = aj.drawer_state(page)
     assert st["kind"] == "radio" and st["options"] == ["Yes", "No", "Skip this question"]
     page.close()
+
+
+def _docx(path, text):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                                        f"<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>")
+
+
+def test_cv_in_cv_folder_adds_skills_for_matching(cfg, tmp_path, monkeypatch):
+    (tmp_path / "cv").mkdir()
+    _docx(tmp_path / "cv" / "My CV.docx", "Data engineer with 5 years of experience in PL/SQL, Oracle, Unix and "
+          "Snowflake. Built ETL pipelines with Informatica IICS and reports in Power BI. " * 3)
+    monkeypatch.setattr(aj, "REPO_ROOT", tmp_path)
+    before = list(cfg["cv_skills"])
+    added = aj.add_cv_skills(cfg)
+    assert "snowflake" in added and "power bi" in added and "pl/sql" not in added   # pl/sql was already covered
+    assert cfg["cv_skills"][:len(before)] == before                                  # settings kept, CV skills added
+    score, _ = aj.score_skills(["Snowflake", "Power BI", "PL/SQL"], "")
+    assert score == 1.0                                                              # now matched against the CV
+
+
+def test_cv_skills_can_be_turned_off_and_no_cv_is_fine(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(aj, "REPO_ROOT", tmp_path)
+    assert aj.add_cv_skills(cfg) == []                  # no cv/ folder: nothing happens
+    (tmp_path / "cv").mkdir()
+    _docx(tmp_path / "cv" / "cv.docx", "Snowflake and Power BI expert. " * 20)
+    cfg["cv_skills_from_cv"] = False
+    assert aj.add_cv_skills(cfg) == []

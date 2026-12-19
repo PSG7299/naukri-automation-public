@@ -39,6 +39,13 @@ Put your **CV** (PDF or Word) in the same folder:
 
 Prefer answering one question at a time? In option 2, type `q`.
 
+**Or keep your CV in your private repo:** upload it to the **`cv/`** folder on
+GitHub (**Add file → Upload files**). It's read at the start of every run for job
+matching, and LinkedIn uses it for resume uploads, so updating your CV is just
+uploading a new file there. Your repo must be **private**: anyone with access can
+read the CV, and the Checks workflow fails if a CV is ever in a public repo. A CV
+in `my-details/` stays on your PC only.
+
 **Or let an AI guide you.** Copy the prompt in
 [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md) into GitHub Copilot, ChatGPT, Claude
 or similar (attach your CV). It asks which parts you want, walks you through

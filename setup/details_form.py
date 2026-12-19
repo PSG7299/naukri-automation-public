@@ -564,7 +564,7 @@ def cv_years(text):
 
 def from_cv(answers, values, prefill, notes):
     """Add CV skills the form doesn't list; total experience if the form has none."""
-    cv = find_cv(pw.MY_DIR)
+    cv = find_cv(pw.ROOT / "cv") or find_cv(pw.MY_DIR)
     if not cv:
         return
     try:

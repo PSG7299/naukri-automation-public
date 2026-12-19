@@ -54,6 +54,16 @@ jobs:
       - name: Tests (offline)
         run: python -m pytest tests -q
 
+      # A CV has your phone number and email: never in a public repo.
+      - name: No CV in a public repo
+        if: ${{ github.event.repository.private == false }}
+        run: |
+          if find cv my-details -maxdepth 2 -type f \( -iname '*.pdf' -o -iname '*.docx' -o -iname '*.doc' \) 2>/dev/null | grep -q .; then
+            echo "::error::A CV file is in this PUBLIC repo. Delete it now (it has your phone number and email) and keep your own copy private."
+            exit 1
+          fi
+          echo "No CV files in this public repo."
+
       # Only in the personal repo (it has tools/sync_template.py): the shared code
       # must be identical to the public template, so the two can't drift apart.
       - name: Shared code matches the public template
