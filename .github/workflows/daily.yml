@@ -1,4 +1,5 @@
 name: 1 · Naukri profile refresh (3x a day)
+run-name: ${{ inputs.diagnose && 'Diagnose (nothing saved)' || github.workflow }}
 
 # Started by the cron-job.org timer at 09:00, 13:00 and 18:00 IST (SETUP.md,
 # step 3), with GitHub's own schedule as a backup. Each run:
@@ -47,9 +48,10 @@ jobs:
             skip=true
             echo "GitHub's backup schedule fired late, at ${hour}:xx IST (night); skipping."
           elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.source }}" = "timer" ]; then
+            # a diagnose run saves nothing, so it doesn't count as a refresh
             last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow daily.yml \
-                     --status success --limit 10 --json databaseId,createdAt \
-                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | .createdAt][0] // empty")
+                     --status success --limit 10 --json databaseId,createdAt,displayTitle \
+                     --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.displayTitle | startswith(\"Diagnose\") | not) | .createdAt][0] // empty")
             if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 7200 ]; then
               skip=true
               echo "Last successful run at $last (under 2h ago); skipping."
