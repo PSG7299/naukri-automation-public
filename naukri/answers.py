@@ -96,6 +96,9 @@ def rating_answer(question):
 def rule_answer(question):
     """Your saved rules only (no inference)."""
     q = question.lower()
+    # a bare "City" / "Current city" box = your current location
+    if re.fullmatch(r"\s*(current |your |present )?(city|location)( of residence)?\s*\??\s*\*?\s*", q):
+        return rule_answer("What is your current location?")
     # LinkedIn splits experience into years + "additional months": 5.5 years -> 6 months
     if re.search(r"additional months|months of (total |overall )?experience|experience in months", q) \
             and not re.search(r"\bin\b (?!months)\w", q.split("experience", 1)[-1]) and CFG.get("total_years_text"):
@@ -160,6 +163,8 @@ def pick(options, wanted, question=""):
                 return i
     # years vs ranges before the loose match: '1' must not pick 'Less than 1 year'
     i = range_pick(options, wanted, question)
+    if i is None:
+        i = number_pick(options, wanted)
     if i is not None:
         return i
     for w in wanted:
@@ -167,6 +172,25 @@ def pick(options, wanted, question=""):
             if w.lower() in o.lower():
                 return i
     return yes_no_from_facts(options, wanted, question)
+
+
+def number_pick(options, wanted):
+    """A dropdown of plain numbers ('1', '2' ... '30', '90+') and a saved number
+    not among them (current salary 17.7): the largest option not above it (17),
+    so a value is never overstated. 'N+' counts from N (notice 90 -> '90+')."""
+    first = str(wanted[0]).strip() if wanted else ""
+    if not re.fullmatch(r"\d+(\.\d+)?", first):
+        return None
+    nums = []
+    for i, o in enumerate(options):
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(\+)?\s*", o)
+        if m:
+            nums.append((i, float(m.group(1))))
+    if len(nums) < max(2, len(options) // 2):
+        return None
+    v = float(first)
+    fits = [p for p in nums if p[1] <= v]
+    return max(fits, key=lambda p: p[1])[0] if fits else None
 
 
 def range_pick(options, wanted, question=""):

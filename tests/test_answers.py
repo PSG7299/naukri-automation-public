@@ -151,3 +151,12 @@ def test_no_self_ratings_set_up_means_unanswered(cfg):
     import answers
     cfg.pop("self_ratings", None)
     assert answers.rating_answer("Rate yourself in PL/SQL out of 10") is None
+
+
+@pytest.mark.parametrize("wanted,opts,want", [
+    ("17.7", ["Select an option"] + [str(i) for i in range(1, 41)], "17"),   # never overstated
+    ("90", ["0", "15", "30", "45", "60", "90+"], "90+"),
+    ("5", ["1", "5", "15"], "5"),                                            # exact, not '15'
+])
+def test_number_dropdowns(wanted, opts, want):
+    assert opts[aj.pick(opts, [wanted], "Pick one")] == want

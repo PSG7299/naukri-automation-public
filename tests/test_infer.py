@@ -117,3 +117,8 @@ def test_unlisted_skill_or_certification_is_not_worked_out(prof):
 @pytest.mark.parametrize("q,want", [("Are you currently based out in Pune?", "Yes"), ("Are you based out of Bangalore?", "No")])
 def test_based_out_in(prof, q, want):
     assert aj.find_answer(q)["text"] == want
+
+
+@pytest.mark.parametrize("q", ["City", "Current city", "Location"])
+def test_bare_city_box_is_current_location(prof, q):
+    assert aj.find_answer(q)["text"] == "Pune"
