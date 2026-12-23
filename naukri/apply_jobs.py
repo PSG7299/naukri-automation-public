@@ -117,7 +117,7 @@ def merge_history(*sources, today=None):
         for k, v in (src or {}).items():
             v = dated(v, today)
             old = out.get(k)
-            if old is None or (v[11:].startswith("applied"), v[:10]) > (old[11:].startswith("applied"), old[:10]):
+            if old is None or (v[11:].startswith("applied"), v[:10]) >= (old[11:].startswith("applied"), old[:10]):
                 out[k] = v
     t = _dt.date.fromisoformat(today)
 
@@ -125,6 +125,20 @@ def merge_history(*sources, today=None):
         days = KEEP_DAYS["applied" if v[11:].startswith("applied") else "other"]
         return v[:10] >= (t - _dt.timedelta(days=days)).isoformat()
     return {k: v for k, v in sorted(out.items()) if keep(v)}
+
+
+def skills_tag(cfg):
+    """Short id of what the CV match is judged on (skills, ignored skills, minimum)."""
+    import hashlib
+    key = json.dumps([sorted(cfg["cv_skills"]), sorted(cfg["neutral_skills"]), cfg.get("min_match", 0.6)])
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
+
+
+def still_final(history, tag):
+    """History entries that still rule a job out. A 'low CV match' counts only for the
+    skills it was judged on: after a skills or CV change those jobs are checked again."""
+    return {k: v for k, v in history.items()
+            if not re.search(r"^(\d{4}-\d{2}-\d{2} )?low CV match", str(v)) or f"[skills {tag}]" in str(v)}
 
 
 def load_history():
@@ -283,7 +297,7 @@ def answer_step(page, st, tag):
     rule = find_answer(st["question"])
     if rule is None or not (rule.get("text") or rule.get("choose")):
         raise Skip(f"unknown question: {st['question'][:200]}")
-    print(f"  Q: {st['question'][:150]!r} [{st['kind']}] -> {rule.get('text') or rule.get('choose')}")
+    print(f"  Q: {st['question'][:150]!r} [{st['kind']}] -> {answers.shown(st['question'], rule.get('text') or rule.get('choose'))}")
     QA_LOG.append((tag, st["question"][:150], str(rule.get("text") or rule.get("choose"))))
     d = page.locator(DRAWER).first
     if st["kind"] in ("radio", "checkbox", "chip"):
@@ -570,7 +584,7 @@ def write_report(applied, skipped, unknown, title="Naukri auto-apply"):
     if applied:
         lines += ["### Applied", ""] + [f"- [{j['title']} - {j['company']}]({j['url']}) (CV match {j.get('match', 0):.0%})" for j in applied] + [""]
     if QA_LOG:
-        lines += ["### Questions answered", ""] + [f"- {t}: {q} -> **{a}**" for t, q, a in QA_LOG] + [""]
+        lines += ["### Questions answered", ""] + [f"- {t}: {q} -> **{answers.shown(q, a)}**" for t, q, a in QA_LOG] + [""]
     if unknown:
         lines += ["### Questions with no saved answer (add them to apply_config.json)", ""]
         lines += [f"- {q}" for q in sorted(unknown)] + [""]
@@ -612,13 +626,14 @@ def main():
         final = ("already applied", "company-site apply", "no Apply button", "low CV match", "red flag")
         today = time.strftime("%Y-%m-%d")
         rank = CFG.get("rank_by_match", True)
+        tag = skills_tag(CFG)
 
         def skip(job, e):
             reason = str(e)
             if reason.startswith("unknown question: "):
                 unknown.add(reason.split(": ", 1)[1])
             if reason.startswith(final):
-                history[job["id"]] = f"{today} {reason}"
+                history[job["id"]] = f"{today} {reason}" + (f" [skills {tag}]" if reason.startswith("low CV match") else "")
             skipped.append((job, reason))
             print(f"skip: {job['title']} - {job['company']}: {reason}")
 
@@ -635,7 +650,7 @@ def main():
 
         try:
             ensure_session(page, email, password)
-            jobs = collect_jobs(page, history)
+            jobs = collect_jobs(page, still_final(history, tag))
             print(f"{len(jobs)} matching jobs")
             ok = []  # passed every check; applied best match first when rank_by_match
             for n, job in enumerate(jobs[: CFG.get("max_job_pages", 45)]):

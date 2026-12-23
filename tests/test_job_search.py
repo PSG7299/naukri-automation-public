@@ -143,3 +143,19 @@ def test_cv_skills_can_be_turned_off_and_no_cv_is_fine(cfg, tmp_path, monkeypatc
     _docx(tmp_path / "cv" / "cv.docx", "Snowflake and Power BI expert. " * 20)
     cfg["cv_skills_from_cv"] = False
     assert aj.add_cv_skills(cfg) == []
+
+
+def test_low_match_jobs_are_rechecked_when_skills_change(cfg):
+    tag = aj.skills_tag(cfg)
+    h = {"1": "2026-12-15 applied", "2": f"2026-12-15 low CV match 40% < 60% (2/5) [skills {tag}]",
+         "3": "2026-12-15 low CV match 40% < 60% (2/5)", "4": "2026-12-15 company-site apply", "5": "low CV match 0%"}
+    assert set(aj.still_final(h, tag)) == {"1", "2", "4"}      # untagged (older) rejections: check again
+    cfg["cv_skills"] = cfg["cv_skills"] + ["snowflake"]
+    assert aj.skills_tag(cfg) != tag
+    assert set(aj.still_final(h, aj.skills_tag(cfg))) == {"1", "4"}
+
+
+def test_same_day_recheck_replaces_the_old_entry():
+    old, new = {"1": "2026-12-16 low CV match 40%"}, {"1": "2026-12-16 low CV match 45% [skills abc]"}
+    assert aj.merge_history(old, new, today="2026-12-16") == new
+    assert aj.merge_history({"1": "2026-12-16 applied"}, new, today="2026-12-16")["1"] == "2026-12-16 applied"

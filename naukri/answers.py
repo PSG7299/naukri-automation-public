@@ -26,6 +26,23 @@ def rx_any(patterns, text):
 
 INFERRED = set()  # questions already reported as worked out (printed once)
 
+# Personal values never reach the Actions log, the run Summary or report.md:
+# the bots still type the real answer, only what is printed is hidden.
+PRIVATE_Q_RX = re.compile(
+    r"phone|mobile|contact (number|no)|whatsapp|e-?mail|date of birth|\bdob\b|birth ?date|\bage\b|how old"
+    r"|\bctc\b|salary|package|compensation|remuneration|\blpa\b|lakh|\blacs?\b|budget|\bpay\b|stipend", re.I)
+PRIVATE_A_RX = re.compile(
+    r"(\+?91[\s-]?)?\b[6-9]\d{9}\b|\b(19|20)\d\d-\d\d-\d\d\b|\b\d\d[/-]\d\d[/-](19|20)\d\d\b|[\w.+-]+@[\w-]+\.[\w.]+")
+HIDDEN = "(hidden)"
+
+
+def shown(question, answer):
+    """The answer as it may be printed: '(hidden)' for phone, email, date of
+    birth, age and salary questions, or an answer that looks like one."""
+    if PRIVATE_Q_RX.search(str(question or "")) or PRIVATE_A_RX.search(str(answer or "")):
+        return HIDDEN
+    return answer
+
 
 def find_answer(question):
     """Your saved answer for a question. Yes/No questions about salary, notice,
@@ -44,7 +61,8 @@ def find_answer(question):
         if r:
             if question not in INFERRED:
                 INFERRED.add(question)
-                print(f"  worked out: {question[:90]!r} -> {r['text']} ({r['_why']})")
+                a = shown(question, r["text"])
+                print(f"  worked out: {question[:90]!r} -> {a}" + ("" if a == HIDDEN else f" ({r['_why']})"))
             return r
     return rule_answer(question)
 
