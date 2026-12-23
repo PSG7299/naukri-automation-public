@@ -124,15 +124,49 @@ def test_bare_city_box_is_current_location(prof, q):
     assert aj.find_answer(q)["text"] == "Pune"
 
 
-def test_graduation_marks_never_answer_for_school_or_other_degrees():
+def _marks(tenth, twelfth, grad=82.0):
+    return type("F", (), {"percentage": lambda self: grad, "school_marks": lambda self, w: {"10th": tenth, "12th": twelfth}[w]})()
+
+
+def test_marks_questions_use_the_marks_they_ask_for():
     import infer
-    f = type("F", (), {"percentage": lambda self: 82.0})()
-    assert infer.percentage_answer("do you have more than 60% in graduation?", f)["text"] == "Yes"
-    assert infer.percentage_answer("do you have more than 85% in b.tech?", f)["text"] == "No"
-    for q in ("do you have above 60% in 10th?", "do you have above 60% in 10th and 12th?", "is your hsc percentage above 60%?",
-              "do you have above 60% in diploma?", "above 60% in post graduation?", "do you have 60% or above throughout academics?",
+    f = _marks(86.0, 70.0)
+    ask = lambda q, who=f: (infer.percentage_answer(q, who) or {}).get("text")
+    assert ask("do you have more than 60% in graduation?") == "Yes" and ask("do you have more than 85% in b.tech?") == "No"
+    assert ask("do you have above 80% in 10th?") == "Yes" and ask("is your hsc percentage above 80%?") == "No"
+    assert ask("do you have 60% or above throughout academics?") == "Yes"
+    assert ask("60% throughout 10th, 12th and graduation?") == "Yes" and ask("75% throughout 10th, 12th and graduation?") == "No"
+    assert ask("do you have above 60% in 10th, 12th/diploma and graduation?") == "Yes"
+    assert ask("do you have above 80% in 10th or 12th?") is None              # one passes, one doesn't
+    for q in ("do you have above 60% in diploma?", "above 60% in post graduation?", "above 60% in all semesters?"):
+        assert ask(q) is None, q
+
+
+def test_short_marks_questions(cfg):
+    import infer
+    facts = {"graduation": "82", "10th": "86", "12th": "70"}
+    rules = lambda q: next(({"text": v} for k, v in facts.items() if k in q), None)
+    ask = lambda q: (infer.infer(q, cfg, rules) or {}).get("text")
+    assert ask("60% throughout 10th, 12th and graduation?") == "Yes" and ask("Minimum 75% throughout academics") == "No"
+    assert ask("Graduation marks above 70%?") == "Yes"
+    assert ask("What is your 10th percentage?") is None and ask("10th percentage (above 60% only)") is None
+
+
+def test_missing_school_marks_are_never_guessed_from_graduation():
+    import infer
+    f = _marks(None, None)
+    for q in ("do you have above 60% in 10th?", "do you have above 60% in 10th and 12th?", "do you have 60% or above throughout academics?",
               "do you have above 60% marks in class 12?"):
         assert infer.percentage_answer(q, f) is None, q
+
+
+def test_a_general_marks_rule_answers_only_for_graduation(cfg):
+    import answers
+    cfg["answers"].append({"match": ["cgpa|percentage|marks"], "text": "75"})   # as in the template
+    assert answers.find_answer("Graduation percentage")["text"] == "75"
+    assert answers.find_answer("10th percentage") is None and answers.find_answer("Diploma marks") is None
+    cfg["answers"].insert(0, {"match": ["10th.*percentage"], "text": "90"})
+    assert answers.find_answer("10th percentage")["text"] == "90"
 
 
 def test_cgpa_out_of_ten_is_not_a_self_rating(cfg):

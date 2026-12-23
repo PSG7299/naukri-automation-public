@@ -111,6 +111,9 @@ class Facts:
     def percentage(self):
         return _num(self.text("What is your graduation percentage?"))
 
+    def school_marks(self, which):  # "10th" or "12th"
+        return _num(self.text(f"{which} percentage"))
+
     def is_place(self, city):
         ok = [c.lower() for c in self.cfg.get("locations_ok", [])]
         here = self.city() or ""
@@ -208,20 +211,51 @@ def age_answer(q, f):
 
 
 # school, diploma and master's marks are not your graduation marks
-OTHER_STUDIES = re.compile(r"\b(10|12|x|xii)(th|std)?\b(?=.{0,20}(%|percent|marks|board|std|standard))|\bclass (10|12|x|xii)\b|\b(10th|12th|ssc|hsc|sslc|puc|tenth|twelfth"
-                           r"|matric\w*|intermediate|school\w*|diploma|masters?|pgdm|mba|mca)\b|\bpost[- ]?grad"
-                           r"|\bm\.?\s?tech\b|through ?out|all (your )?(academics|semesters)", re.I)
+TENTH = re.compile(r"\b(10|x)(th|std)?\b(?=.{0,20}(%|percent|marks|board|std|standard))|\bclass (10|x)\b|\b(10th|ssc|sslc|tenth|matric\w*)\b", re.I)
+TWELFTH = re.compile(r"\b(12|xii)(th|std)?\b(?=.{0,20}(%|percent|marks|board|std|standard))|\bclass (12|xii)\b|\b(12th|hsc|puc|twelfth|intermediate)\b", re.I)
+SCHOOL = re.compile(r"\bschool\w*\b", re.I)
+HIGHER = re.compile(r"\b(diploma|masters?|pgdm|mba|mca)\b|\bpost[- ]?grad|\bm\.?\s?tech\b|all (your )?semesters", re.I)
+ALL_THROUGH = re.compile(r"through ?out|all (your )?academics|academic career", re.I)
+GRADUATION = re.compile(r"(?<!post )(?<!post-)graduat|\bb\.?\s?tech\b|\bb\.?\s?e\b|bachelor|\bdegree\b|engineering", re.I)
+MARKS = re.compile(r"%|percent|marks|aggregate|\bc?gpa\b", re.I)
+
+
+# "60% throughout 10th, 12th and graduation?", "Graduation marks above 70%?"
+SHORT_MARKS = re.compile(r"^\W*((min(imum)?|at least|above|more than|over) )?\d+(\.\d+)?\s*(%|percent).*(through ?out|\?\s*$)"
+                         r"|(marks|percentage|%) (is |are )?(above|more than|over|at least) \d+(\.\d+)?\s*(%|percent)\s*\?\s*$", re.I)
+
+
+def other_marks(q):
+    """Does the question ask for marks other than (or besides) graduation?"""
+    return bool(MARKS.search(q) and any(rx.search(q) for rx in (TENTH, TWELFTH, SCHOOL, HIGHER, ALL_THROUGH)))
 
 
 def percentage_answer(q, f):
-    if not re.search(r"%|percent|marks|aggregate", q) or OTHER_STUDIES.search(q):
+    """'60% in 10th, 12th and graduation?': every mark the question names must
+    pass. One that isn't saved: unanswered, never guessed from another."""
+    if not re.search(r"%|percent|marks|aggregate", q):
         return None
+    q = re.sub(r"(/|\bor\b)\s*diploma|\bdiploma\s*(/|\bor\b)(?=\s*(12|xii|hsc|puc))", " ", q)  # "12th/diploma": either will do
+    if HIGHER.search(q):
+        return None
+    names = [n for n, rx in (("10th", TENTH), ("12th", TWELFTH), ("graduation", GRADUATION)) if rx.search(q)]
+    if SCHOOL.search(q):
+        names = ["10th", "12th"] + [n for n in names if n == "graduation"]
+    if ALL_THROUGH.search(q) and set(names) <= {"graduation"}:
+        names = ["10th", "12th", "graduation"]
+    names = names or ["graduation"]
     th = _threshold(q, r"%|percent(age)?")
-    mine = f.percentage()
-    if not th or mine is None or mine <= 10:
+    if not th:  # "60% throughout?" means at least 60
+        m = re.search(NUM + r"\s*(?:%|percent)", q) if ALL_THROUGH.search(q) else None
+        th = (">=", float(m.group(1))) if m else None
+    mine = [f.percentage() if n == "graduation" else f.school_marks(n) for n in names] if th else []
+    if not mine or any(v is None or v <= 10 for v in mine):
         return None
     op, n = th
-    return _yes(_compare(mine, op, n), f"your graduation {mine:g}% {op} {n:g}%?")
+    passed = [_compare(v, op, n) for v in mine]
+    if len(set(passed)) > 1 and re.search(r"\bor\b(?! (above|more|less|higher|below))", q):
+        return None  # "in 10th or 12th?" with one above and one below
+    return _yes(all(passed), "your " + ", ".join(f"{name} {v:g}%" for name, v in zip(names, mine)) + f" {op} {n:g}%?")
 
 
 def location_answer(q, f):
@@ -315,9 +349,9 @@ def infer(question, cfg, rule_answer):
     """{'text': 'Yes'/'No', 'choose': [...], '_why': reason} or None."""
     q = re.sub(r"\s+", " ", question or "").strip().lower()
     # a yes/no question, possibly after an intro: "Our budget is 25 LPA. Are you fine with it?"
-    if not any(YES_NO_START.search(part) for part in re.split(r"(?<=[.?!:,])\s+", q)):
-        return None
     f = Facts(cfg, rule_answer)
+    if not any(YES_NO_START.search(part) for part in re.split(r"(?<=[.?!:,])\s+", q)):
+        return percentage_answer(q, f) if SHORT_MARKS.search(q) else None
     for check in CHECKS:
         try:
             r = check(q, f)

@@ -150,8 +150,11 @@ def rule_answer(question):
         for pat, yrs in CFG["skill_years"].items():
             if re.search(pat, q, re.I):
                 return {"text": "Yes" if yrs > 0 else "No", "choose": ["Yes" if yrs > 0 else "No"]}
+    school = infer.other_marks(q)
     for rule in CFG["answers"]:
         if rx_any(rule["match"], q):
+            if school and graduation_only(rule):
+                continue  # "10th percentage" must not get your graduation marks
             return fill_age(rule)
     if yes_no:
         return {"text": "No", "choose": ["No"]}
@@ -160,6 +163,13 @@ def rule_answer(question):
 
 YES_NO_RX = (r"hands[- ]on|worked (on|with)|experience (in|with|on)|familiar(ity)? with|knowledge (of|in)"
              r"|proficien|do you have .*(experience|knowledge|exposure)")
+
+
+def graduation_only(rule):
+    """A marks rule that names no school, diploma or master's marks."""
+    pats = " ".join(rule["match"]) if isinstance(rule["match"], list) else rule["match"]
+    return bool(re.search(r"cgpa|percent|marks", pats)
+                and not re.search(r"10|12|ssc|hsc|puc|xii|tenth|twelfth|school|diploma|master|mba|pgdm|post|through", pats))
 
 
 def fill_age(rule):
