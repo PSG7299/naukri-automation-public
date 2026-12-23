@@ -104,20 +104,6 @@ $s.Description = "Job Bot menu: update details, sign in again, dry runs, status"
 $s.Save()
 Say "Added a '$label' shortcut to your desktop for later changes." Green
 
-function Send-Hello {
-    # Optional, asked once for a new copy: only a yes posts anything
-    if ($me -eq $Template.Split("/")[0]) { return }
-    Say ""
-    Say "Let the author know you're using Job Bot? (optional)" Cyan
-    Say "This posts a short PUBLIC note from your GitHub account ($me) on github.com/$Template."
-    Say "Anyone can see your username there. Nothing else is shared: no name, CV, repo or settings."
-    if ((Read-Host "Post the note? (y/n) [n]") -notmatch '^\s*y') { Say "Nothing was posted."; return }
-    & $gh issue create --repo $Template --title "Using Job Bot" --body "Hi, I set up my own copy of Job Bot. (Posted by the setup file with my OK.)" 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { Say "Thanks, the note is posted. You can close it any time on that page." Green }
-    else { Say "The note couldn't be posted. That's fine, setup continues." Yellow }
-}
-if (-not $existing) { Send-Hello }
-
 if ($existing) {
     # already set up (secrets, session, timers): just open the menu
     & (Join-Path $dir "setup\menu.ps1")

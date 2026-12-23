@@ -140,14 +140,34 @@ def test_bootstrap_repo_names(typed, want):
     assert bootstrap.parse_repo(typed, "me") == want
 
 
-@pytest.mark.parametrize("typed,me,posts", [("y", "friend", 1), ("", "friend", 0), ("n", "friend", 0), ("y", "PSG7299", 0)])
-def test_note_to_the_author_is_only_posted_on_a_yes(monkeypatch, capsys, typed, me, posts):
+@pytest.mark.parametrize("typed,owner,me,have,posts", [
+    ("", "friend", "Friend", "[]", 1), ("n", "friend", "Friend", "[]", 0), ("", "friend", "Friend", '[{"number":3}]', 0),
+    ("", "PSG7299", "PSG7299", "[]", 0), ("", "friend", "helper", "[]", 0)])
+def test_note_to_the_author(monkeypatch, capsys, tmp_path, typed, owner, me, have, posts):
     calls = []
-    monkeypatch.setattr("builtins.input", lambda prompt="": typed)
-    bootstrap.say_hello(lambda *a: (calls.append(a) or (False, "")), me)  # a failed post doesn't stop setup
-    assert len(calls) == posts
-    if posts:
-        assert calls[0][:4] == ("issue", "create", "--repo", bootstrap.TEMPLATE) and "PUBLIC" in capsys.readouterr().out
+    (tmp_path / ".git").mkdir()
+    for name, value in (("ROOT", tmp_path), ("OWNER", owner), ("ME", me), ("REPO", owner + "/bot")):
+        monkeypatch.setattr(menu, name, value)
+    monkeypatch.setattr(menu, "gh", lambda *a, **k: calls.append(a) or (True, have if a[1] == "list" else ""))
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda p="": prompts.append(capsys.readouterr().out + p) or typed)
+    menu.tell_the_author()
+    menu.tell_the_author()                                    # never asked or posted twice
+    assert sum(c[1] == "create" for c in calls) == posts
+    if owner == "friend" and me == "Friend":
+        assert len(prompts) == 1 and "PUBLIC note" in prompts[0] and "type n to skip" in prompts[0]  # told before posting
+    else:
+        assert not prompts                                    # the author, or a helper in a friend's repo
+
+
+def test_a_failed_note_does_not_stop_the_setup(monkeypatch, tmp_path):
+    (tmp_path / ".git").mkdir()
+    for name, value in (("ROOT", tmp_path), ("OWNER", "friend"), ("ME", "friend")):
+        monkeypatch.setattr(menu, name, value)
+    monkeypatch.setattr(menu, "gh", lambda *a, **k: (False, ""))
+    monkeypatch.setattr("builtins.input", lambda p="": "")
+    menu.tell_the_author()
+    assert not (tmp_path / ".git" / "job-bot-note").exists()
 
 
 def test_friends_copies_are_kept_apart():

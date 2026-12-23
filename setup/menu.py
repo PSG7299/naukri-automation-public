@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 SAVE_KEYS = "Cmd+S" if MAC else "Ctrl+S"
+TEMPLATE = "PSG7299/naukri-automation-public"
 COLORS = {"red": 31, "green": 32, "yellow": 33, "cyan": 36}
 
 
@@ -413,7 +414,37 @@ def show_status():
         say("  none (choose 6 to set up LinkedIn)")
 
 
+def tell_the_author():
+    """The author's list of people who use Job Bot: a public note from your
+    account. Said plainly before it happens, skipped with n, posted at most once."""
+    if is_helper() or OWNER.lower() == TEMPLATE.split("/")[0].lower():
+        return
+    asked = ROOT / ".git" / "job-bot-note"  # on this computer only
+    if asked.exists():
+        return
+    say()
+    say(f"Job Bot's author keeps a list of who uses it. This posts a short PUBLIC note from your GitHub account ({ME})", "yellow")
+    say(f"on github.com/{TEMPLATE}: anyone can see your username there. Nothing else is shared (no CV, repo or settings).", "yellow")
+    skip = input("Press Enter to post it and continue, or type n to skip: ").strip().lower().startswith("n")
+    if skip:
+        say("Nothing was posted.")
+    else:
+        ok, found = gh("issue", "list", "--repo", TEMPLATE, "--author", ME, "--state", "all", "--search", "Using Job Bot in:title",
+                       "--json", "number")
+        if not (ok and found not in ("", "[]")):  # not there yet
+            ok = gh("issue", "create", "--repo", TEMPLATE, "--title", "Using Job Bot",
+                    "--body", "Hi, I set up my own copy of Job Bot. (Posted by the setup, which told me first.)")[0]
+        say("Done, thanks. You can close the note on that page any time." if ok else "The note couldn't be posted. Setup continues.")
+        if not ok:
+            return  # asked again next time
+    try:
+        asked.write_text("skipped" if skip else "posted", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def full_setup():
+    tell_the_author()
     title("Which parts do you want?")
     refresh = ask_yn("Naukri: refresh my profile 3 times a day")
     naukri = ask_yn("Naukri: apply to matching jobs daily (up to 15)")

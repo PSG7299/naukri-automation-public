@@ -39,10 +39,10 @@ question from the daily report, sign in again, run a test or see the status.
 
 ## Privacy
 
-The setup asks once whether to let the author know you're using it. Only if you
-answer yes, it posts a short **public** note from your GitHub account on this repo:
-your username is visible there, nothing else. The default is no, and setup works the
-same either way.
+The first-time setup posts a short **public** note from your GitHub account on this
+repo, so the author knows who uses Job Bot. Your username is visible there, nothing
+else: no name, CV, repo or settings. The setup tells you before it posts; type `n` to
+skip it, and everything works the same. You can close the note at any time.
 
 ## Want a friend to set it up for you?
 

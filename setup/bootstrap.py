@@ -30,22 +30,6 @@ def places(owner, name, me):
     return f"{owner}-{name}", f"Job Bot - {owner}"
 
 
-def say_hello(gh, me):
-    """Optional, asked once for a new copy: only a yes posts anything."""
-    if me.lower() == TEMPLATE.split("/")[0].lower():
-        return
-    print("\nLet the author know you're using Job Bot? (optional)")
-    print(f"This posts a short PUBLIC note from your GitHub account ({me}) on github.com/{TEMPLATE}.")
-    print("Anyone can see your username there. Nothing else is shared: no name, CV, repo or settings.")
-    if not input("Post the note? (y/n) [n]: ").strip().lower().startswith("y"):
-        print("Nothing was posted.")
-        return
-    ok, _ = gh("issue", "create", "--repo", TEMPLATE, "--title", "Using Job Bot",
-               "--body", "Hi, I set up my own copy of Job Bot. (Posted by the setup file with my OK.)")
-    print("Thanks, the note is posted. You can close it any time on that page." if ok
-          else "The note couldn't be posted. That's fine, setup continues.")
-
-
 def main(gh_path):
     def gh(*args):
         r = subprocess.run([gh_path, *args], capture_output=True, text=True)
@@ -95,8 +79,6 @@ def main(gh_path):
         print(f"Added '{label}' to your desktop for later changes.")
     except OSError as e:
         print(f"Couldn't add a desktop shortcut ({e.strerror}). Later, open {start}")
-    if not existing:
-        say_hello(gh, me)
     # a repo that is already set up goes straight to the menu
     sys.exit(subprocess.run(["/bin/bash", str(start), *([] if existing else ["--first-run"])]).returncode)
 
