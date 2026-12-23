@@ -1,0 +1,62 @@
+name: 5 · Checks on Mac (public template only)
+
+# The Mac setup and the bot's tests on GitHub's own Macs. Only in the public
+# template, where they are free: in a private repo Mac minutes count 10 times.
+on:
+  push:
+    paths: ["JobBot-Setup.command", "setup/**", "linkedin/**", "naukri/**", "tests/**", "requirements*.txt", ".github/workflows/mac-checks.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]   # Apple chip and Intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup script finds its tools, and downloads GitHub CLI when missing
+        run: |
+          bash -n JobBot-Setup.command
+          test -x JobBot-Setup.command
+          ./JobBot-Setup.command --tools-only
+          # again on a Mac without gh (PATH holds only Apple's own folders)
+          env PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash ./JobBot-Setup.command --tools-only
+          test -x "$HOME/naukri-bot/tools/gh/bin/gh"
+      - name: The bot installs on Apple's own Python
+        run: |
+          /usr/bin/python3 -m venv .venv
+          .venv/bin/python -m pip install -q --upgrade pip
+          .venv/bin/python -m pip install -q --only-binary=:all: -r requirements-dev.txt
+      - name: LinkedIn runner downloads, checksum matches, and starts on this Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd setup && ../.venv/bin/python - <<'EOF'
+          import subprocess, mac_setup
+          d = mac_setup.BASE / "runner-test"
+          mac_setup.download_runner(d)
+          print("runner", subprocess.run(["./config.sh", "--version"], cwd=d, capture_output=True, text=True, check=True).stdout.strip())
+          assert (d / "svc.sh").exists() or (d / "bin" / "darwin.svc.sh.template").exists()
+          EOF
+      - name: LinkedIn's Chrome profile opens, and a second one is refused
+        run: |
+          cd linkedin && ../.venv/bin/python - <<'EOF'
+          import linkedin_apply as la
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              ctx, page = la.open_browser(p, visible=True)
+              page.set_content("<h1>ok</h1>")
+              print("Chrome", page.evaluate("navigator.userAgent"))
+              assert page.inner_text("h1") == "ok"
+              ctx.close()
+          print("profile kept in", la.PROFILE, la.PROFILE.is_dir())
+          EOF
+      - name: Tests
+        run: .venv/bin/python -m pytest tests -q

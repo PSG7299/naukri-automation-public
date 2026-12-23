@@ -69,14 +69,27 @@ jobs:
   apply:
     needs: guard
     if: needs.guard.outputs.skip != 'true'
-    runs-on: [self-hosted, Windows]
+    runs-on: self-hosted   # your own computer, Windows or Mac
     timeout-minutes: 40
     permissions:
       contents: write   # commit the applied-jobs/ log
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ensure Python venv with Playwright
+      - name: Ensure Python venv with Playwright (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          venv="$RUNNER_TOOL_CACHE/naukri-venv"
+          if [ ! -x "$venv/bin/python" ]; then
+            /usr/bin/python3 -m venv "$venv"
+            "$venv/bin/python" -m pip install -q --upgrade pip
+          fi
+          "$venv/bin/python" -m pip install -q --only-binary=:all: -r requirements.txt
+          echo "VENV_PY=$venv/bin/python" >> "$GITHUB_ENV"
+
+      - name: Ensure Python venv with Playwright (Windows)
+        if: runner.os == 'Windows'
         shell: powershell
         run: |
           $venv = Join-Path $env:RUNNER_TOOL_CACHE "naukri-venv"
@@ -87,7 +100,18 @@ jobs:
           & "$venv\Scripts\python.exe" -m pip install -q --only-binary=:all: -r requirements.txt
           "VENV_PY=$venv\Scripts\python.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      - name: LinkedIn Easy Apply
+      - name: LinkedIn Easy Apply (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          MAX_APPLICATIONS: ${{ inputs.max }}
+          SCREENSHOTS: ${{ vars.SCREENSHOTS || 'errors' }}
+        run: |
+          "$VENV_PY" linkedin/linkedin_apply.py
+
+      - name: LinkedIn Easy Apply (Windows)
+        if: runner.os == 'Windows'
         shell: powershell
         env:
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
@@ -97,8 +121,26 @@ jobs:
           & $env:VENV_PY linkedin/linkedin_apply.py
           exit $LASTEXITCODE
 
-      - name: Save run log (applied-jobs/, run-logs/)
-        if: always() && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '')
+      - name: Save run log (Mac)
+        if: always() && runner.os == 'macOS' && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '')
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do   # rebuild on the latest main if another run pushed first
+            git fetch -q origin main && git reset -q --hard origin/main
+            if [ -f applied-run.json ]; then "$VENV_PY" naukri/apply_jobs.py --log applied-run.json; fi
+            if [ -f run-record.json ]; then "$VENV_PY" naukri/runlog.py --add run-record.json; fi
+            git add -- $(ls -d applied-jobs run-logs 2>/dev/null)
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -q -m "Run log: LinkedIn apply $(TZ=IST-5:30 date '+%Y-%m-%d %H:%M') IST"
+            if git push -q origin HEAD:main; then exit 0; fi
+            sleep $((i * 5))
+          done
+          exit 1
+
+      - name: Save run log (Windows)
+        if: always() && runner.os == 'Windows' && (hashFiles('run-record.json') != '' || hashFiles('applied-run.json') != '')
         shell: powershell
         run: |
           git config user.name "github-actions[bot]"

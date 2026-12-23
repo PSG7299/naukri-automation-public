@@ -1,2 +1,4 @@
 # Keep Windows line endings in .bat files (cmd needs them), also when downloaded raw.
 *.bat -text
+# Mac scripts must keep Unix line endings.
+*.command text eol=lf
