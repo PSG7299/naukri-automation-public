@@ -46,7 +46,8 @@ $task = "Naukri bot runner (" + ($Repo -replace '/', '-') + ")"
 # and closing a visible runner window would stop the runner).
 $action = New-ScheduledTaskAction -Execute "conhost.exe" `
     -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\keepalive.ps1`""
-$logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+# Full COMPUTER\user name: a bare user name fails ("The parameter is incorrect") when the PC has the same name
+$logon = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
 $every15 = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15)
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit 0 `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
