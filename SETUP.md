@@ -62,6 +62,33 @@ code: never put your details in it, and don't fork it. Use
 
 ---
 
+## Let a friend set it up for you (optional)
+
+Someone you trust can do most of the setup in **your** private copy.
+
+**You (the owner):**
+1. Make your private copy: run JobBot-Setup.bat, or use **Use this template** →
+   **Private**. Don't fork: forks of a public repo are always public.
+2. Job Bot menu → **10** → `a` → type their GitHub username → confirm. Without
+   the menu: your repo → **Settings → Collaborators → Add people**.
+
+**Your friend (the helper):** run JobBot-Setup.bat and, when it asks for the repo
+name, type `yourname/reponame`. It accepts the invitation and opens the menu for
+your repo, in its own folder and with its own shortcut.
+
+| Step | Who can do it |
+|---|---|
+| Details form, answers, searches, parts on/off, dry runs, status | Helper |
+| Naukri password and OTP (menu 5) | You, on your own PC |
+| Timer token (menu 7) | You: only the owner can make it |
+| LinkedIn (menu 6) | You: it runs on your own PC |
+
+**Add only someone you know and trust.** A helper can read everything in the repo
+(CV, phone number, salary, answers), start runs that apply to jobs in your name,
+and run code that uses your saved Naukri login. Nobody is ever added automatically.
+Remove them at any time with menu **10** → `r`. The helper should then delete their
+copy of your folder, because it holds your details.
+
 ## Everyone: steps 1 to 3
 
 ### Step 1: Make your own private copy

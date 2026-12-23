@@ -53,18 +53,38 @@ if ($LASTEXITCODE -ne 0) {
 & $gh auth setup-git | Out-Null
 $me = & $gh api user --jq .login
 
+Say "Helping a friend who added you to their repo? Type it as  theirname/reponame"
 $name = Read-Host "Name for your private repo (if you already have one, type its name) [job-bot]"
 if (-not $name) { $name = "job-bot" }
-$repo = "$me/$name"
-& $gh repo view $repo 2>$null | Out-Null
+$name = (($name.Trim() -replace '^.*github\.com/', '') -replace '\.git$', '').Trim('/')
+$owner = $me
+if ($name.Contains("/")) { $owner, $name = $name.Split("/")[0..1] }
+$repo = "$owner/$name"
+$helping = ($owner -ne $me)
+if ($helping) {
+    # a friend's repo: accept their invitation if it is still waiting
+    $all = ((& $gh api user/repository_invitations 2>$null) -join "`n") | ConvertFrom-Json
+    $invite = $all | ForEach-Object { $_ } | Where-Object { $_.repository.full_name -eq $repo } | ForEach-Object { $_.id } | Select-Object -First 1
+    if ($invite) {
+        $ok = Read-Host "$owner invited you to $($repo). Accept? (y/n) [y]"
+        if ($ok -match '^\s*n') { throw "Invitation not accepted; nothing was changed." }
+        & $gh api -X PATCH "user/repository_invitations/$invite" 2>$null | Out-Null
+    }
+}
+$access = & $gh repo view $repo --json viewerPermission -q .viewerPermission 2>$null
 $existing = ($LASTEXITCODE -eq 0)
+if ($helping -and ((-not $existing) -or ($access -notin "WRITE", "MAINTAIN", "ADMIN"))) {
+    throw "You have no write access to $repo yet. Ask $owner to choose 10 in their Job Bot menu and add '$me'."
+}
 if ($existing) { Say "Found your existing repo $($repo), downloading it to this PC (nothing on GitHub changes)." Green }
 if (-not $existing) {
     Say "Creating your private repo $repo from the template ..." Yellow
     & $gh repo create $repo --template $Template --private | Out-Null
     Start-Sleep -Seconds 5
 }
-$dir = Join-Path $HOME $name
+$folder = $name; $label = "Job Bot"
+if ($helping) { $folder = "$owner-$name"; $label = "Job Bot - $owner" }   # keep friends' copies apart from your own
+$dir = Join-Path $HOME $folder
 if (-not (Test-Path (Join-Path $dir "setup\menu.ps1"))) {
     for ($i = 0; $i -lt 6; $i++) {
         & $gh repo clone $repo $dir 2>$null
@@ -75,14 +95,14 @@ if (-not (Test-Path (Join-Path $dir "setup\menu.ps1"))) {
 if (-not (Test-Path (Join-Path $dir "setup\menu.ps1"))) { throw "Could not download $repo to $dir." }
 Say "Your repo is in $dir" Green
 
-$lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Job Bot.lnk"
+$lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "$label.lnk"
 $sh = New-Object -ComObject WScript.Shell
 $s = $sh.CreateShortcut($lnk)
 $s.TargetPath = Join-Path $dir "JobBot-Setup.bat"
 $s.WorkingDirectory = $dir
 $s.Description = "Job Bot menu: update details, sign in again, dry runs, status"
 $s.Save()
-Say "Added a 'Job Bot' shortcut to your desktop for later changes." Green
+Say "Added a '$label' shortcut to your desktop for later changes." Green
 
 if ($existing) {
     # already set up (secrets, session, timers): just open the menu

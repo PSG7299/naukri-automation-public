@@ -17,7 +17,11 @@ $git = Find-Exe "git" "C:\Program Files\Git\cmd\git.exe"
 $py = Find-Exe "python" $null
 if (-not $py) { $py = Find-Exe "py" $null }
 if (-not ($gh -and $git -and $py)) { throw "Git, GitHub CLI and Python are needed. Run JobBot-Setup.bat first." }
-$Repo = (& $gh repo view --json nameWithOwner -q .nameWithOwner)
+# From the origin address, not "gh repo view": in a fork that can answer with the original repo
+$Repo = ((& $git remote get-url origin) -replace '^.*github\.com[:/]', '') -replace '\.git$', ''
+$Owner = $Repo.Split("/")[0]
+$Me = (& $gh api user --jq .login)
+$IsHelper = ($Me -ne $Owner)   # working in a friend's repo that added you as a collaborator
 
 function Say($text, $color = "Gray") { Write-Host $text -ForegroundColor $color }
 function Title($text) { Write-Host ""; Write-Host "=== $text ===" -ForegroundColor Cyan }
@@ -73,8 +77,71 @@ function Save-Config($message) {
     Say "Saved to your GitHub repo ($Repo)." Green
 }
 
+function Invoke-GhQuiet {
+    # gh without its error text; check $LASTEXITCODE afterwards
+    $ErrorActionPreference = "Continue"
+    & $gh @args 2>$null
+}
+
+function Get-GhJson($path) {
+    # Parsed here, not with --jq: Windows PowerShell drops the quotes a jq filter needs
+    $json = (Invoke-GhQuiet api $path) -join "`n"
+    if ($LASTEXITCODE -or -not $json) { return $null }
+    return ($json | ConvertFrom-Json)
+}
+
+function Add-Helper {
+    Title "Let someone you trust set this up for you"
+    if ($IsHelper) { Say "Only the owner ($Owner) can add or remove helpers." Yellow; return }
+    if ((Invoke-GhQuiet repo view $Repo --json visibility -q .visibility) -ne "PRIVATE") {
+        Say "$Repo is not private, so your CV, salary and answers would be visible to everyone." Red
+        Say "Forks of a public repo are always public. Run JobBot-Setup.bat to make a private copy first." Yellow
+        return
+    }
+    $people = @(Get-GhJson "repos/$Repo/collaborators" | ForEach-Object { $_.login } | Where-Object { $_ -and $_ -ne $Owner })
+    $invites = @(Get-GhJson "repos/$Repo/invitations" | ForEach-Object { $_ } | Where-Object { $_.invitee })
+    $waiting = @($invites | ForEach-Object { $_.invitee.login })
+    Say ("Helpers now: " + $(if ($people) { $people -join ", " } else { "none" }))
+    if ($waiting) { Say ("Invited, not accepted yet: " + ($waiting -join ", ")) }
+    $what = (Read-Host "Add a helper (a), remove one (r), or go back (Enter)").Trim().ToLower()
+    if ($what -notin "a", "r") { return }
+    $user = (Read-Host "Their GitHub username").Trim().TrimStart("@")
+    if ($user -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}$') { Say "That isn't a GitHub username." Yellow; return }
+
+    if ($what -eq "r") {
+        if ($user -notin $people -and $user -notin $waiting) { Say "$user has no access to this repo." Yellow; return }
+        $id = $invites | Where-Object { $_.invitee.login -eq $user } | ForEach-Object { $_.id } | Select-Object -First 1
+        if ($id) { Invoke-GhQuiet api -X DELETE "repos/$Repo/invitations/$id" | Out-Null }
+        else { Invoke-GhQuiet api -X DELETE "repos/$Repo/collaborators/$user" | Out-Null }
+        if ($LASTEXITCODE) { Say "Couldn't remove $user. Do it at https://github.com/$Repo/settings/access" Red; return }
+        Say "$user no longer has access. If they ever knew your Naukri password, change it too." Green
+        return
+    }
+
+    $found = Get-GhJson "users/$user"
+    if (-not $found) { Say "There is no GitHub user called '$user'." Yellow; return }
+    $login = $found.login; $fullName = $found.name
+    if ($login -eq $Owner) { Say "That's you." Yellow; return }
+    Say ""
+    Say "$login $(if ($fullName) { "($fullName) " })will be able to:" Yellow
+    Say "  - read everything in this repo: your CV, phone number, salary and answers"
+    Say "  - change your settings, start runs, and apply to jobs in your name"
+    Say "  - run code that uses your saved Naukri login"
+    Say "Add only someone you know and trust. You can remove them here at any time."
+    if (-not (Ask-YN "Give $login access to $Repo?" "n")) { Say "Nobody was added."; return }
+    Invoke-GhQuiet api -X PUT "repos/$Repo/collaborators/$login" -f permission=push | Out-Null
+    if ($LASTEXITCODE) { Say "GitHub didn't accept it. Try https://github.com/$Repo/settings/access" Red; return }
+    Say "Invited $login. Send them this:" Green
+    Say "  Run JobBot-Setup.bat and, when it asks for the repo name, type:  $Repo"
+}
+
 function Setup-Naukri {
     Title "Naukri login"
+    if ($IsHelper) {
+        Say "This is $Owner's Naukri account: they should type the password and OTP themselves." Yellow
+        Say "Easiest: ask them to choose 5 on their own PC."
+        if (-not (Ask-YN "Is $Owner here to type them on this PC?" "n")) { return }
+    }
     Say "Your Naukri email and password are stored as encrypted GitHub secrets in YOUR repo only."
     $email = Read-Host "Naukri email"
     $pw = Plain (Read-Host "Naukri password (hidden)" -AsSecureString)
@@ -87,6 +154,10 @@ function Setup-Naukri {
 }
 
 function Setup-LinkedIn {
+    if ($IsHelper) {
+        Say "LinkedIn has to run on $Owner's own PC: ask them to choose 6 there." Yellow
+        return
+    }
     Title "LinkedIn: runner on this PC"
     try { Push-Location; & (Join-Path $Root "linkedin\setup_runner.ps1") -Repo $Repo } finally { Pop-Location }
     Title "LinkedIn: sign in"
@@ -118,6 +189,10 @@ function New-CronJob($apiKey, $token, $title, $workflow, $hours, $minutes) {
 
 function Setup-Timers {
     Title "Daily timer (cron-job.org)"
+    if ($IsHelper) {
+        Say "Only $Owner can make the GitHub token for this: ask them to choose 7 on their PC." Yellow
+        return
+    }
     Say "GitHub's own schedule is often hours late, so a free cron-job.org timer starts everything at 9:00, 13:00 and 18:00 IST."
     Say ""
     Say "1) A GitHub token, so the timer may start your workflows. In the page that opens:" Yellow
@@ -171,8 +246,9 @@ function Show-Status {
         Say ""; Say "Last runs of ${w}:" Cyan
         & $gh run list --repo $Repo --workflow $w --limit 3
     }
+    if ($IsHelper) { return }   # only the owner may list runners
     Say ""; Say "Runners on your PC:" Cyan
-    & $gh api "repos/$Repo/actions/runners" --jq '.runners[] | .name + "  " + .status'
+    & $gh api "repos/$Repo/actions/runners" --jq '.runners[] | [.name, .status] | @tsv'
 }
 
 function Full-Setup {
@@ -197,6 +273,7 @@ function Full-Setup {
 if ($FirstRun) { Full-Setup }
 while ($true) {
     Title "Job Bot ($Repo)"
+    if ($IsHelper) { Say "You are helping $Owner. Changes here are saved to THEIR repo." Yellow }
     Say " 1  First-time setup (everything)"
     Say " 2  Update my details (form in Notepad + your CV)"
     Say " 3  Add an answer for a question from the daily report"
@@ -206,6 +283,7 @@ while ($true) {
     Say " 7  Set up the daily timer (cron-job.org)"
     Say " 8  Dry run now"
     Say " 9  Status"
+    Say "10  Let a friend set this up for me (add / remove a helper)"
     Say " 0  Exit"
     $c = Read-Host "Choose"
     try {
@@ -216,13 +294,14 @@ while ($true) {
             "4" { $r = Ask-YN "Naukri profile refresh on?" "y"; $a = Ask-YN "Naukri apply on?" "y"; $l = Ask-YN "LinkedIn apply on?" "n"
                   Wizard parts ($(if ($r) {"y"} else {"n"})) ($(if ($a) {"y"} else {"n"})) ($(if ($l) {"y"} else {"n"}))
                   Save-Config "Turn parts on/off"
-                  $runners = [int](& $gh api "repos/$Repo/actions/runners" --jq '.total_count')
-                  if ($l -and $runners -eq 0) { Say "LinkedIn needs this PC set up: choose 6." Yellow } }
+                  if ($l -and $IsHelper) { Say "LinkedIn also needs $Owner to choose 6 on their own PC." Yellow }
+                  elseif ($l -and [int](& $gh api "repos/$Repo/actions/runners" --jq '.total_count') -eq 0) { Say "LinkedIn needs this PC set up: choose 6." Yellow } }
             "5" { Setup-Naukri }
             "6" { Setup-LinkedIn }
             "7" { Setup-Timers }
             "8" { Dry-Run }
             "9" { Show-Status }
+            "10" { Add-Helper }
             "0" { return }
             default { Say "Type a number from the list." Yellow }
         }

@@ -23,6 +23,13 @@ details, logins, the daily timer). It also puts a **Job Bot** shortcut on your
 desktop: double-click it any time to update your details, add an answer for a
 question from the daily report, sign in again, run a test or see the status.
 
+## Want a friend to set it up for you?
+
+In the Job Bot menu choose **10** and add their GitHub username. They get access to
+your private copy only if you add them, and you can remove them the same way. See
+[SETUP.md](SETUP.md#let-a-friend-set-it-up-for-you-optional) for who does what, and
+what a helper can see.
+
 ## Manual setup
 
 **[SETUP.md](SETUP.md)** explains every step.
