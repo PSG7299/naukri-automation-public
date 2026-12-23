@@ -27,7 +27,7 @@ WHAT THE REPO DOES
   and, optionally, applies to up to 15 matching jobs a day. Runs on GitHub's
   servers.
 - Part B, LinkedIn (folder linkedin/): applies to up to 5 matching LinkedIn
-  Easy Apply jobs a day. Runs on my own Windows PC through a GitHub
+  Easy Apply jobs a day. Runs on my own computer (Windows or Mac) through a GitHub
   self-hosted runner, because LinkedIn blocks servers.
 - profile.json (repo root): my details shared by both parts: experience,
   CV skills, job-title filters, locations and answers to recruiters'
@@ -58,6 +58,9 @@ Everyone:
   If I want Naukri auto-apply, also set up the optional 9:30 backup timer
   (SETUP.md step 3c: clone the cron-job.org job so the token is copied, change
   the URL to .../naukri-apply.yml/dispatches and the time to 9:30).
+On a Mac skip the powershell commands below: tell me to open the Job Bot
+shortcut on my desktop and choose 5 (Naukri login) or 6 (LinkedIn runner and
+sign-in), which do the same.
 Part A (Naukri):
 - `gh secret set NAUKRI_EMAIL` and `gh secret set NAUKRI_PASSWORD` (I type the
   values into the terminal prompt, not into this chat).
@@ -82,7 +85,7 @@ Part B (LinkedIn):
   real test with max = 1.
 
 FILLING IN profile.json (needed for any auto-apply)
-Easiest: tell me to run JobBot-Setup.bat (or the Job Bot shortcut) and choose
+Easiest: tell me to run the Job Bot setup from the README (or the Job Bot shortcut) and choose
 2. It opens a plain-text form (my-details/MY-DETAILS.txt) and checks and
 writes the JSON for me. I should put my CV in that my-details folder: skills
 I forget are added from it, and LinkedIn uploads it when a form asks.
@@ -121,7 +124,7 @@ RULES YOU MUST FOLLOW
 - My repo copy must be PRIVATE. Never commit my personal details to the
   public template repo, and don't suggest forking it.
 - Edit only profile.json, naukri/naukri.json and linkedin/linkedin.json. Don't
-  change the .py, .ps1 or workflow files unless I ask and you explain why.
+  change the .py, .ps1, .command or workflow files unless I ask and you explain why.
 - Keep the JSON valid: double quotes, commas, no trailing commas. Regex
   backslashes are doubled in JSON ("\\b" means the regex \b). After every edit,
   check the file parses (for example
@@ -136,7 +139,7 @@ RULES YOU MUST FOLLOW
 When everything I chose is set up, give me a short summary: what runs when,
 where to read the daily report (Actions -> the apply workflow -> latest run
 -> Summary), and what I need to do occasionally (re-seed Naukri if it asks for
-an OTP, re-run linkedin_login.ps1 if signed out, renew the cron-job.org token
+an OTP, sign in to LinkedIn again if signed out (menu 6), renew the cron-job.org token
 before it expires).
 
 Start now by asking me the three "FIRST, ASK ME" questions.

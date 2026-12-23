@@ -116,7 +116,7 @@ def login(page, email, password):
         if not INTERACTIVE:
             raise RuntimeError(
                 "Naukri asked for an OTP (saved session missing or expired). "
-                "Re-seed it: run seed_session.ps1 on your PC."
+                "Re-seed it: choose 5 in the Job Bot menu (or run seed_session.ps1 on Windows)."
             )
         print(">>> Type the OTP from your email into the browser window and verify (5 min)...")
         page.wait_for_url(lambda u: "nlogin" not in u, timeout=300000)
@@ -274,7 +274,7 @@ def check_verification(page):
                 return
     if kind == "url":
         raise RuntimeError("Naukri is asking for verification (OTP/CAPTCHA). Complete it manually: "
-                           "run seed_session.ps1 (or Job Bot menu option 5) and type the code yourself.")
+                           "choose 5 in the Job Bot menu (or run seed_session.ps1 on Windows) and type the code yourself.")
     raise RuntimeError("Naukri is showing a CAPTCHA. Stopping; solve it manually and re-seed the session.")
 
 

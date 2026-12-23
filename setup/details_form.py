@@ -90,7 +90,7 @@ HEADER = """\
 #    jobs that ask it are skipped and listed in the daily report.
 #  - Any format is fine: "22 lakhs", "3 months", "7 feb 1999", "y".
 #    The bot tidies it up and fixes common spellings of cities and skills.
-#  - Save (Ctrl+S) and close Notepad when you're done.
+#  - Save (Ctrl+S, on a Mac Cmd+S) and close the editor when you're done.
 # ====================================================================
 """
 
@@ -498,8 +498,8 @@ def form_text(cfg):
 FOLDER_README = """\
 This folder is yours and stays on this PC (it is never pushed to GitHub).
 
-  MY-DETAILS.txt   your answers for the job bot. Edit it in Notepad, or use the
-                   Job Bot menu -> 2, which opens it and saves it for you.
+  MY-DETAILS.txt   your answers for the job bot. Edit it in Notepad (Mac: TextEdit), or
+                   use the Job Bot menu -> 2, which opens it and saves it for you.
   your CV          put your CV here as a PDF or Word (.docx) file, any name.
                    - Skills in the CV that MY-DETAILS.txt doesn't list are added
                      automatically, so jobs are matched against your CV.

@@ -5,7 +5,7 @@ This repo has **two independent parts**. Set up one, or both:
 | Part | What it does | Runs on | Needs |
 |---|---|---|---|
 | **A. Naukri** (`naukri/`) | Refreshes your profile 3 times a day (so it ranks higher in recruiter searches) and, optionally, applies to up to 15 matching jobs a day | GitHub's servers: free, no PC needs to be on | Naukri login |
-| **B. LinkedIn** (`linkedin/`) | Applies to up to 5 matching **Easy Apply** jobs a day | **Your own Windows PC** (LinkedIn blocks servers) | PC on during the day; LinkedIn login |
+| **B. LinkedIn** (`linkedin/`) | Applies to up to 5 matching **Easy Apply** jobs a day | **Your own computer**, Windows or Mac (LinkedIn blocks servers) | Computer on during the day; LinkedIn login |
 
 Both parts share one file with your details, **`profile.json`** (experience,
 CV skills, salary, notice period and so on), so you fill it in once.
@@ -14,13 +14,20 @@ CV skills, salary, notice period and so on), so you fill it in once.
 [JobBot-Setup.bat](https://github.com/PSG7299/naukri-automation-public/raw/main/JobBot-Setup.bat)
 (right-click, **Save link as**) and double-click it ("Windows protected your PC"
 → **More info** → **Run anyway**). It does steps 1 to 3, fills in
-`profile.json` from a simple form, and sets up Part A and/or Part B. Later,
-the **Job Bot** desktop shortcut opens a menu to update your details, add
+`profile.json` from a simple form, and sets up Part A and/or Part B.
+
+On a **Mac**, open **Terminal** and paste this line instead; it does the same:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/PSG7299/naukri-automation-public/main/JobBot-Setup.command)"
+```
+
+Later, the **Job Bot** desktop shortcut opens a menu to update your details, add
 answers, sign in again, run a dry run or check the status. The rest of this
 guide is the same thing done by hand.
 
 **Your details: a form and your CV, no JSON.** Menu option **2** opens the
-**`my-details`** folder and **`MY-DETAILS.txt`** in Notepad:
+**`my-details`** folder and **`MY-DETAILS.txt`** in Notepad (TextEdit on a Mac):
 - Write each answer after the colon in any format, for example `22 lakhs`,
   `3 months`, `7 feb 1999`, `y` or `puen`.
 - Save, go back to the menu window and press Enter. The bot tidies everything
@@ -67,12 +74,12 @@ code: never put your details in it, and don't fork it. Use
 Someone you trust can do most of the setup in **your** private copy.
 
 **You (the owner):**
-1. Make your private copy: run JobBot-Setup.bat, or use **Use this template** →
+1. Make your private copy: run the Job Bot setup (Windows or Mac), or use **Use this template** →
    **Private**. Don't fork: forks of a public repo are always public.
 2. Job Bot menu → **10** → `a` → type their GitHub username → confirm. Without
    the menu: your repo → **Settings → Collaborators → Add people**.
 
-**Your friend (the helper):** run JobBot-Setup.bat and, when it asks for the repo
+**Your friend (the helper):** run the Job Bot setup and, when it asks for the repo
 name, type `yourname/reponame`. It accepts the invitation and opens the menu for
 your repo, in its own folder and with its own shortcut.
 
@@ -100,6 +107,9 @@ copy of your folder, because it holds your details.
 From here on, "your repo" means this new copy.
 
 ### Step 2: Install the tools on your PC (once)
+
+**On a Mac**, use the one line at the top of this guide: it installs the tools,
+and the menu does the rest. The commands below are for Windows.
 
 Open **PowerShell** and run:
 
@@ -239,6 +249,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\naukri\seed_session.ps1
 A Chrome window opens and logs in. **If Naukri asks for an OTP, type it in that
 window.** Wait for "Session saved to GitHub".
 
+**On a Mac:** open the **Job Bot** shortcut on your desktop and choose **5** instead.
+
 ### A3. Test the profile refresh
 
 Actions tab, **1 · Naukri profile refresh**, **Run workflow**, then **Run workflow**. After
@@ -264,8 +276,9 @@ After that it applies by itself every day after the 9:00 timer run (up to 15 a d
 
 ## Part B: LinkedIn
 
-LinkedIn runs on **your PC**, which needs to be on and signed in to Windows at
-some point each day.
+LinkedIn runs on **your PC**, which needs to be on and signed in at
+some point each day. "PC" below means a Windows PC or a Mac. A sleeping Mac
+counts as off: it carries on when you wake it.
 
 **If your PC is off:** that day's run waits in the queue and runs as soon as
 the PC is on and you're signed in (the runner starts within 15 minutes). A
@@ -277,6 +290,8 @@ found, because the search covers the past week. GitHub may email you about a
 cancelled run; that's harmless. Part A (Naukri) keeps running either way.
 
 ### B1. Install the runner on your PC (once)
+
+**On a Mac:** open the **Job Bot** shortcut on your desktop and choose **6**: it does B1 and B2.
 
 In PowerShell, inside your repo folder:
 
@@ -366,7 +381,7 @@ latest run, **Summary**. It lists:
 | `naukri/naukri.json` | A | **Yes.** On/off switches and Naukri searches. |
 | `linkedin/linkedin.json` | B | **Yes.** On/off switch, city id and LinkedIn searches. |
 | Secrets `NAUKRI_EMAIL`, `NAUKRI_PASSWORD` | A | Yes, in step A1. |
-| Everything else (`*.py`, `*.ps1`, `.github/workflows/*`) | | No. |
+| Everything else (`*.py`, `*.ps1`, `*.command`, `.github/workflows/*`) | | No. |
 
 ---
 

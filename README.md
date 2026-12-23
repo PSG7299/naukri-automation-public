@@ -5,7 +5,7 @@ Two independent parts. Use one or both:
 | Folder | What it does |
 |---|---|
 | `naukri/` | Refreshes your Naukri profile 3 times a day and, optionally, applies to matching jobs (runs on GitHub's servers) |
-| `linkedin/` | Applies to matching LinkedIn Easy Apply jobs, up to 5 a day (runs on your own PC) |
+| `linkedin/` | Applies to matching LinkedIn Easy Apply jobs, up to 5 a day (runs on your own Windows PC or Mac) |
 
 Shared settings and answers: `profile.json`. Each part has its own on/off
 switch in `naukri/naukri.json` and `linkedin/linkedin.json`.
@@ -16,6 +16,20 @@ switch in `naukri/naukri.json` and `linkedin/linkedin.json`.
    (right-click the link, then **Save link as**).
 2. Double-click it. If Windows shows "Windows protected your PC", click
    **More info**, then **Run anyway**.
+
+## One-line setup (Mac)
+
+1. Open **Terminal** (press Cmd+Space, type `Terminal`, press Enter).
+2. Paste this line and press Enter:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/PSG7299/naukri-automation-public/main/JobBot-Setup.command)"
+```
+
+On a phone or tablet the bot can't run, but once it's set up you can start runs
+and read the reports in the GitHub app.
+
+## What the setup does
 
 It installs what's needed, makes your own **private** copy of this repo on
 GitHub, and asks you everything step by step (which parts you want, your
@@ -39,10 +53,10 @@ into GitHub Copilot, ChatGPT, Claude or similar, and it will walk you through
 everything and help fill in `profile.json` from your CV.
 
 No JSON editing needed: the Job Bot menu (option 2) opens a plain-text form,
-`my-details/MY-DETAILS.txt`, in Notepad. Put your CV (PDF or Word) in the same
+`my-details/MY-DETAILS.txt`, in Notepad (TextEdit on a Mac). Put your CV (PDF or Word) in the same
 folder. The bot cleans up the answers and fills in skills you forgot from the
 CV. LinkedIn uploads the CV when a form asks for one. The folder never leaves
-your PC.
+your computer.
 
 Click **Use this template** to make your own **private** copy. This template
 contains no one's personal data or passwords; you add your own in your copy.

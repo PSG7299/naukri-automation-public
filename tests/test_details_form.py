@@ -72,6 +72,7 @@ def cfg_copy(tmp_path, monkeypatch):
     monkeypatch.setattr(pw, "FILES", {"profile": tmp_path / "profile.json",
                                       "naukri": tmp_path / "naukri" / "naukri.json",
                                       "linkedin": tmp_path / "linkedin" / "linkedin.json"})
+    monkeypatch.setattr(pw, "ROOT", tmp_path)  # a real CV in cv/ must not change the results
     monkeypatch.setattr(pw, "MY_DIR", tmp_path / "my-details")
     monkeypatch.setattr(pw, "FORM_FILE", tmp_path / "my-details" / "MY-DETAILS.txt")
     df.write_form(pw.load(), pw.FORM_FILE)

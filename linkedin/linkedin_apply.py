@@ -5,8 +5,8 @@ on the self-hosted runner on your PC, with a small daily cap (config
 linkedin.max_applications, default 5) and human-like pauses.
 
 Login: a separate Chrome profile on this PC (LINKEDIN_PROFILE_DIR, default
-%LOCALAPPDATA%\\naukri-bot\\linkedin-profile). Sign in once with
-linkedin_login.ps1; no LinkedIn password is stored anywhere.
+%LOCALAPPDATA%\\naukri-bot\\linkedin-profile, on a Mac ~/naukri-bot/linkedin-profile).
+Sign in once with Job Bot menu option 6 (or linkedin_login.ps1); no LinkedIn password is stored anywhere.
 
 Search filters, CV-skill match (60%), years per skill and answers all come
 from apply_config.json, shared with the Naukri bot.
@@ -131,7 +131,7 @@ def check_session(page):
     if any(s in u for s in ("/login", "/checkpoint", "/authwall", "/uas/")):
         raise SessionExpired(
             "LinkedIn is not signed in (or asked for a security check). "
-            "On the PC run: powershell -ExecutionPolicy Bypass -File .\\linkedin_login.ps1")
+            "On that computer choose 6 in the Job Bot menu (or run linkedin_login.ps1 on Windows).")
 
 
 def login_mode():
