@@ -37,6 +37,13 @@ details, logins, the daily timer). It also puts a **Job Bot** shortcut on your
 desktop: double-click it any time to update your details, add an answer for a
 question from the daily report, sign in again, run a test or see the status.
 
+## Privacy
+
+The setup asks once whether to let the author know you're using it. Only if you
+answer yes, it posts a short **public** note from your GitHub account on this repo:
+your username is visible there, nothing else. The default is no, and setup works the
+same either way.
+
 ## Want a friend to set it up for you?
 
 In the Job Bot menu choose **10** and add their GitHub username. They get access to

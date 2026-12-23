@@ -140,6 +140,16 @@ def test_bootstrap_repo_names(typed, want):
     assert bootstrap.parse_repo(typed, "me") == want
 
 
+@pytest.mark.parametrize("typed,me,posts", [("y", "friend", 1), ("", "friend", 0), ("n", "friend", 0), ("y", "PSG7299", 0)])
+def test_note_to_the_author_is_only_posted_on_a_yes(monkeypatch, capsys, typed, me, posts):
+    calls = []
+    monkeypatch.setattr("builtins.input", lambda prompt="": typed)
+    bootstrap.say_hello(lambda *a: (calls.append(a) or (False, "")), me)  # a failed post doesn't stop setup
+    assert len(calls) == posts
+    if posts:
+        assert calls[0][:4] == ("issue", "create", "--repo", bootstrap.TEMPLATE) and "PUBLIC" in capsys.readouterr().out
+
+
 def test_friends_copies_are_kept_apart():
     assert bootstrap.places("me", "bot", "Me") == ("bot", "Job Bot")
     assert bootstrap.places("pal", "bot", "me") == ("pal-bot", "Job Bot - pal")
