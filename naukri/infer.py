@@ -207,8 +207,14 @@ def age_answer(q, f):
     return _yes(_compare(a, op, n), f"your age {a} {op} {n:g}?")
 
 
+# school, diploma and master's marks are not your graduation marks
+OTHER_STUDIES = re.compile(r"\b(10|12|x|xii)(th|std)?\b(?=.{0,20}(%|percent|marks|board|std|standard))|\bclass (10|12|x|xii)\b|\b(10th|12th|ssc|hsc|sslc|puc|tenth|twelfth"
+                           r"|matric\w*|intermediate|school\w*|diploma|masters?|pgdm|mba|mca)\b|\bpost[- ]?grad"
+                           r"|\bm\.?\s?tech\b|through ?out|all (your )?(academics|semesters)", re.I)
+
+
 def percentage_answer(q, f):
-    if not re.search(r"%|percent|marks|aggregate", q):
+    if not re.search(r"%|percent|marks|aggregate", q) or OTHER_STUDIES.search(q):
         return None
     th = _threshold(q, r"%|percent(age)?")
     mine = f.percentage()

@@ -85,7 +85,7 @@ def rating_answer(question):
     number, any other technology -> other_tech. Not set up: None (unanswered)."""
     sr = CFG.get("self_ratings")
     q = question.lower()
-    if not sr or not RATE_RX.search(q):
+    if not sr or not RATE_RX.search(q) or re.search(r"\bc?gpa\b|\bmarks\b|percentage", q):  # "CGPA out of 10" is no self-rating
         return None
     if SOFT_RX.search(q):
         v10, what = sr.get("soft_skills"), "soft skill"

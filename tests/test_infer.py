@@ -122,3 +122,21 @@ def test_based_out_in(prof, q, want):
 @pytest.mark.parametrize("q", ["City", "Current city", "Location"])
 def test_bare_city_box_is_current_location(prof, q):
     assert aj.find_answer(q)["text"] == "Pune"
+
+
+def test_graduation_marks_never_answer_for_school_or_other_degrees():
+    import infer
+    f = type("F", (), {"percentage": lambda self: 82.0})()
+    assert infer.percentage_answer("do you have more than 60% in graduation?", f)["text"] == "Yes"
+    assert infer.percentage_answer("do you have more than 85% in b.tech?", f)["text"] == "No"
+    for q in ("do you have above 60% in 10th?", "do you have above 60% in 10th and 12th?", "is your hsc percentage above 60%?",
+              "do you have above 60% in diploma?", "above 60% in post graduation?", "do you have 60% or above throughout academics?",
+              "do you have above 60% marks in class 12?"):
+        assert infer.percentage_answer(q, f) is None, q
+
+
+def test_cgpa_out_of_ten_is_not_a_self_rating(cfg):
+    import answers
+    cfg["self_ratings"] = {"soft_skills": 8, "skills": {}, "other_tech": 5}
+    assert answers.rating_answer("CGPA out of 10") is None
+    assert answers.rating_answer("Rate your Python skills out of 10")["text"] == "5"
