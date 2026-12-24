@@ -64,6 +64,17 @@ jobs:
           fi
           echo "No CV files in this public repo."
 
+      # Mail automation (hiring posts -> mails) is only for the private premium repo.
+      - name: No premium code in a public repo
+        if: ${{ github.event.repository.private == false }}
+        run: |
+          found=$(git ls-files | grep -iE '(^|/)(linkedin_posts|linkedin-posts|send_drafts|mail-drafts)' || true)
+          if [ -n "$found" ]; then
+            echo "::error::Premium mail automation is in this PUBLIC repo. Remove it: $found"
+            exit 1
+          fi
+          echo "No premium code here."
+
       # Only in the personal repo (it has tools/sync_template.py): the shared code
       # must be identical to the public template, so the two can't drift apart.
       - name: Shared code matches the public template
