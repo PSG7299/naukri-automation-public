@@ -31,7 +31,7 @@ is up to you**.
 - changing your details, job searches or answers later
 - writing your CV, or problems with your computer or internet
 
-You can still look in [Troubleshooting](SETUP.md#troubleshooting) or open an
+You can still look in [When something goes wrong](SETUP.md#when-something-goes-wrong) or open an
 [issue](https://github.com/PSG7299/naukri-automation-public/issues). Both are free, but a reply
 or a fix is not promised. Another paid call is possible if there is time for it.
 
