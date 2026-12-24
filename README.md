@@ -51,6 +51,16 @@ your private copy only if you add them, and you can remove them the same way. Se
 [SETUP.md](SETUP.md#let-a-friend-set-it-up-for-you-optional) for who does what, and
 what a helper can see.
 
+## Need help with the setup? ₹100, one time
+
+Job Bot is free. If you would like help, the author sets it up with you on **one call** for
+**₹100**, ending with a test run you can see working. Write to **prasadgojare.aws@gmail.com**
+(subject: `Job Bot setup`).
+
+It covers the setup only: no support afterwards, and no promise of interviews or a job. LinkedIn's
+rules don't allow bots, so the risk to your account is yours. Please read the
+**[terms](SETUP-HELP.md)** before you pay. Never send anyone your password or OTP.
+
 ## Manual setup
 
 **[SETUP.md](SETUP.md)** explains every step.
