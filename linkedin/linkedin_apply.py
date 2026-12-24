@@ -542,6 +542,14 @@ def min_years(jd):
     return max(found) if found else None
 
 
+def title_years(title):
+    """Years asked for in a job title ('Oracle Developer - 8+ years', '8-12 Yrs'),
+    or None. In a title a number of years is always the requirement."""
+    found = [int(m.group(1)) for m in YEARS_RX.finditer(title or "")
+             if int(m.group(1)) <= 30 and not NOT_A_REQUIREMENT.search(title[m.end():m.end() + 35])]
+    return max(found) if found else None
+
+
 def apply_job(page, job, tag):
     page.goto(job["url"], wait_until="domcontentloaded", timeout=60000)
     try:  # continue as soon as the job details are on screen
@@ -559,7 +567,8 @@ def apply_job(page, job, tag):
     flag = aj.red_flag(jd)
     if flag:
         raise Skip(f"red flag in description: {flag[:60]!r}")
-    y = min_years(jd)
+    # some ask for it only in the title: "PL/SQL Developer (8+ years experience)"
+    y = max((n for n in (title_years(job["title"]), min_years(jd)) if n is not None), default=None)
     if y is not None and y > CFG["my_years"] + CFG.get("exp_slack", 1):
         raise Skip(f"needs {y}+ years")
     score, detail = score_skills([], jd)

@@ -31,6 +31,13 @@ def test_min_years(jd, want):
     assert la.min_years(jd) == want
 
 
+@pytest.mark.parametrize("title,want", [
+    ("PL/SQL Developer (8+ years experience)", 8), ("Oracle Developer - 8+ years", 8), ("Senior Developer | 8-12 Yrs", 8),
+    ("PL/SQL Developer 5+ years", 5), ("SQL Developer", None), ("Developer at a firm 25 years in business", None), ("", None)])
+def test_years_in_a_job_title(title, want):
+    assert la.title_years(title) == want
+
+
 HOLDER = """
 import sys, time
 sys.path[:0] = {paths!r}
