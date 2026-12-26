@@ -111,11 +111,18 @@ def rating_answer(question):
             "_why": f"self-rating for {what}: {v10}/10 -> {v}/{top}"}
 
 
+GENERIC_FIELD = re.compile(r"\s*(total|overall|the it industry|it industry|it\b|software|the industry|this (field|domain|role)"
+                           r"|your career|professional|work\b|all)")
+# "years of <these words> experience" asks for the total, not for one skill
+GENERIC_EXPERIENCE = set("a an the your total overall cumulative relevant relevent work working professional prior previous full time"
+                         " post qualification it industry industrial corporate job employment career experience hands on".split())
+
+
 def rule_answer(question):
     """Your saved rules only (no inference)."""
     q = question.lower()
     # a bare "City" / "Current city" box = your current location
-    if re.fullmatch(r"\s*(current |your |present )?(city|location)( of residence)?\s*\??\s*\*?\s*", q):
+    if re.fullmatch(r"\s*(current |your |present )?(city|location)( of residence|\s*\(city\))?\s*\??\s*\*?\s*", q):
         return rule_answer("What is your current location?")
     # LinkedIn splits experience into years + "additional months": 5.5 years -> 6 months
     if re.search(r"additional months|months of (total |overall )?experience|experience in months", q) \
@@ -127,17 +134,21 @@ def rule_answer(question):
     if re.search(r"how many years|years of (work |relevant |professional )?experience|no\.? of years|\byrs\b|experience in years"
                  r"|\b(total|overall) (work |professional |it )?experience\b|\bexp\.? (in|with|on)\b", q):
         skill_part = re.search(r"\b(in|with|on|using|of working)\b (?!years)(.+)", q)
+        skill = skill_part.group(2) if skill_part else ""
+        # "years of Sales experience": the skill stands before the word "experience"
+        before = re.search(r"\byears?'? of (.+?)(?= experience\b| exp\b| (?:do|have|did) you\b| you have\b|\s*[?:*(]|$)", q)
+        if before and not (set(re.findall(r"[a-z]+", before.group(1))) <= GENERIC_EXPERIENCE) \
+                and (not skill_part or GENERIC_FIELD.match(skill)):
+            skill_part, skill = before, before.group(1)
         if skill_part:
             for pat, yrs in CFG["skill_years"].items():
-                if re.search(pat, skill_part.group(2), re.I):
+                if re.search(pat, skill, re.I):
                     return {"text": str(yrs), "choose": [str(yrs), str(int(yrs))]}
         # Total experience only when no specific skill is named ("... in total",
         # "... in the IT industry"); LinkedIn's "years of work experience do you
         # have with X" is about X, not the total.
-        generic = not skill_part or re.match(
-            r"\s*(total|overall|the it industry|it industry|it\b|software|the industry|this (field|domain|role)"
-            r"|your career|professional|work\b|all)", skill_part.group(2))
-        if generic or re.search(r"\btotal\b|\boverall\b", q):
+        generic = skill_part is not before and GENERIC_FIELD.match(skill) if skill_part else True
+        if generic or skill_part is not before and re.search(r"\btotal\b|\boverall\b", q):
             t = CFG["total_years_text"]
             return {"text": t, "choose": [t, str(int(float(t)))]}
         if CFG.get("default_skill_years") is not None:

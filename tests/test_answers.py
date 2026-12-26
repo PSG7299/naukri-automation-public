@@ -160,3 +160,31 @@ def test_no_self_ratings_set_up_means_unanswered(cfg):
 ])
 def test_number_dropdowns(wanted, opts, want):
     assert opts[aj.pick(opts, [wanted], "Pick one")] == want
+
+
+@pytest.mark.parametrize("question,expected", [
+    # the skill stands before "experience": its own years, never the total
+    ("How many years of Sales experience do you currently have?", "0"),
+    ("How many years of Java experience do you currently have?", "0"),
+    ("How many years of Java experience do you have in the IT industry?", "0"),
+    ("How many years of Java Development do you have?", "0"),
+    ("How many years of total Java experience do you have?", "0"),
+    ("How many years of Oracle experience do you currently have?", "5"),
+    ("How many years of Unix shell scripting experience do you have?", "3"),
+    ("How many years of Oracle experience do you have in banking?", "0"),
+    # still the total
+    ("How many years of experience do you have?", "5.5"),
+    ("How many years of work experience do you have?", "5.5"),
+    ("How many years of relevant experience do you have?", "5.5"),
+    ("How many years of total IT experience do you currently have?", "5.5"),
+    ("How many years of full-time professional experience do you have?", "5.5"),
+    ("How many years of experience do you have in total?", "5.5"),
+    ("How many years of experience do you have in the IT industry?", "5.5"),
+])
+def test_years_when_the_skill_comes_first(cfg, question, expected):
+    assert text_of(question) == expected
+
+
+def test_location_city_box_is_the_current_location(cfg):
+    cfg["answers"].append({"match": ["current(ly)? location"], "text": "Pune", "choose": ["Pune"]})
+    assert text_of("Location (city)") == text_of("City") == "Pune"

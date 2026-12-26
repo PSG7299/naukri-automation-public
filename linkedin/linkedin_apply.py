@@ -288,13 +288,23 @@ def collect_jobs(page, history):
 FIELDS_JS = """d => [...d.querySelectorAll('input:not([type=hidden]), select, textarea')].map((e, i) => {
     const byFor = e.id ? (d.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.innerText || '') : '';
     const isChoice = e.type === 'radio' || e.type === 'checkbox';
+    // "Location (city)*" is a suggestion box whose label is only text above it
+    const suggests = e.getAttribute('aria-autocomplete') === 'list';
+    let near = '';
+    if (suggests && !byFor && !e.getAttribute('aria-label')) {
+        for (let p = e.parentElement; p && p !== d && !near; p = p.parentElement) {
+            if (p.querySelectorAll('input:not([type=hidden]), select, textarea').length > 1) break;
+            near = (p.innerText || '').trim().split('\\n')[0];
+        }
+    }
     return {
         i, tag: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '',
-        q: ((isChoice ? e.getAttribute('aria-label') : (e.getAttribute('aria-label') || byFor))
+        q: ((isChoice ? e.getAttribute('aria-label') : (e.getAttribute('aria-label') || byFor || near))
              || e.closest('fieldset')?.querySelector('legend')?.innerText || '').replace(/\\*/g, '').trim(),
         opt: isChoice ? (byFor || e.parentElement?.parentElement?.innerText || '').trim() : '',
         value: e.value || '', checked: !!e.checked,
-        required: e.required || e.getAttribute('aria-required') === 'true',
+        suggests,
+        required: e.required || e.getAttribute('aria-required') === 'true' || near.endsWith('*'),
         invalid: e.getAttribute('aria-invalid') === 'true',
         options: e.tagName === 'SELECT' ? [...e.options].map(o => o.text.trim()) : [],
         selectedIndex: e.tagName === 'SELECT' ? e.selectedIndex : -1,
@@ -330,6 +340,20 @@ def set_checked(el, value):
         el.evaluate("(e, v) => { if (e.checked !== v) e.click(); }", value)
 
 
+def choose_suggestion(page, el, val):
+    """Type into a suggestion box (city) and click the first suggestion that starts
+    with your answer; LinkedIn ignores text that isn't chosen from its list."""
+    el.fill(val)
+    options = dialog(page).locator("[role=option]").filter(has_text=re.compile(rf"^\s*{re.escape(val)}\b", re.I))
+    try:
+        options.first.wait_for(timeout=6000)
+        text = " ".join(options.first.inner_text().split())
+        options.first.click(timeout=3000)
+        return text
+    except Exception:
+        return None
+
+
 def fill_page(page, tag):
     d = dialog(page)
     fields = d.evaluate(FIELDS_JS)
@@ -360,6 +384,15 @@ def fill_page(page, tag):
         if f["type"] in ("email", "file"):
             continue
         rule = answer_of(q) if q else None
+        if f["suggests"]:
+            if f["value"].strip() and not f["invalid"]:
+                continue  # pre-filled from your profile
+            picked = choose_suggestion(page, el, str(rule["text"])) if rule and rule.get("text") else None
+            if picked:
+                QA_LOG.append((tag, q[:150], picked))
+            elif f["required"] or f["invalid"]:
+                raise Skip(f"no matching suggestion for {q[:120]!r}" if rule else f"unknown question: {q[:200]}")
+            continue
         if rule and rule.get("text"):
             val = year_text(q, rule["text"])
             if f["value"].strip() != val:
@@ -594,6 +627,8 @@ def apply_job(page, job, tag):
 
 
 def main():
+    for s in (sys.stdout, sys.stderr):  # a Windows console can't print every character in a job title
+        s.reconfigure(encoding="utf-8", errors="replace")
     if "--login" in sys.argv:
         return login_mode()
     if not LI.get("enabled", CFG.get("enabled", True)):

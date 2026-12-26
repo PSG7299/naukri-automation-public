@@ -107,3 +107,44 @@ def test_cv_folder_is_used_before_my_details(tmp_path, monkeypatch):
     (tmp_path / "my-details" / "old.pdf").write_bytes(b"%PDF")
     (tmp_path / "cv" / "Resume.pdf").write_bytes(b"%PDF")
     assert la.cv_file() == tmp_path / "cv" / "Resume.pdf"
+
+
+# Built like LinkedIn's real form (checked Dec 2026): the box has no label of its own, and
+# "Next" only works after a suggestion was clicked. The error has no error markup.
+CITY = """<html><body><dialog open><div id="step"><h3>Contact info</h3>
+<div><label for="fn">First name*</label><div><input id="fn" required value="Test"></div></div>
+<div><div><p>Location (city)*</p></div><div><input id="c" type="text" aria-autocomplete="list" placeholder="Enter city"></div>
+<div id="list" role="listbox"></div><p id="msg"></p></div><button onclick="go()">Next</button></div></dialog><script>
+let chosen = false; const c = document.getElementById('c');
+c.addEventListener('input', () => { chosen = false; setTimeout(() => { const l = document.getElementById('list'); l.innerHTML = '';
+  for (const t of ['Greater Pune Area', 'Pune District, Maharashtra, India', 'Pune City, Maharashtra, India'])
+    { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.textContent = t;
+      o.onclick = () => { c.value = t; chosen = true; l.innerHTML = ''; }; l.append(o); } }, 300); });
+function go() { if (!chosen) { document.getElementById('msg').textContent = 'This field is required'; return; }
+  document.getElementById('step').innerHTML = '<p>Review</p><button>Submit application</button>'; }
+</script></body></html>"""
+
+
+def city_form(browser, monkeypatch, saved):
+    monkeypatch.setattr(la, "DRY_RUN", True)
+    monkeypatch.setattr(la, "answer_of", lambda q: {"text": saved, "choose": [saved]} if q == "Location (city)" and saved else None)
+    la.QA_LOG.clear()
+    page = browser.new_page()
+    page.set_content(CITY)
+    try:
+        with pytest.raises(la.Skip) as e:
+            la.run_form(page, "c1")
+        return str(e.value)
+    finally:
+        page.close()
+
+
+def test_city_is_chosen_from_the_suggestions(browser, cv, monkeypatch):
+    assert city_form(browser, monkeypatch, "Pune").startswith("dry run: form filled")
+    assert ("c1", "Location (city)", "Pune District, Maharashtra, India") in la.QA_LOG
+
+
+def test_city_without_answer_or_suggestion_is_skipped(browser, cv, monkeypatch):
+    assert city_form(browser, monkeypatch, None) == "unknown question: Location (city)"
+    monkeypatch.setattr(la, "choose_suggestion", lambda *a: None)
+    assert "no matching suggestion" in city_form(browser, monkeypatch, "Pune")

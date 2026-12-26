@@ -37,3 +37,18 @@ def test_year_answers_are_whole_numbers(q, ans, out):
 ])
 def test_min_years(jd, years):
     assert li.min_years(jd) == years
+
+
+def test_hidden_characters_do_not_stop_a_run_on_windows():
+    """A zero-width space in a job title or question once ended the whole run."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    code = ("import sys; sys.path[:0] = ['linkedin', 'naukri']; import linkedin_apply as la; "
+            "la.login_mode = lambda: print('SQL\\u200b Support \\U0001F680'); sys.argv = ['x', '--login']; la.main()")
+    r = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
+                       env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"})
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    assert "SQL\u200b Support \U0001F680" in r.stdout.decode("utf-8")
